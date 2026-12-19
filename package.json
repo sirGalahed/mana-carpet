@@ -1,0 +1,10 @@
+{
+  "name": "mana-carpet",
+  "version": "1.0.0",
+  "description": "Mana Carpet — a shared persistent-world flying wizard game on PlayCanvas, inspired by Magic Carpet (1994)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "pg": "^8.13.1", "ws": "^8.18.0" },
+  "license": "MIT"
+}
