@@ -23,9 +23,9 @@ const newId = p => p + (S.next++).toString(36);
 
 function freshWorld() {
   W.genWorld();
-  S = { ver: 1, next: 1, created: Date.now(), castles: {}, players: {}, mana: {}, urns: {}, bossDead: {}, stats: { spells: 0 } };
+  S = { ver: W.WORLD_VER, next: 1, created: Date.now(), castles: {}, players: {}, mana: {}, urns: {}, bossDead: {}, stats: { spells: 0 } };
   const r = W.mulberry(7);
-  W.BIOMES.forEach(B => { for (let c = 0; c < 7; c++) { const a = r() * 6.28, d = 40 + r() * 260; spill(B.c[0] + Math.cos(a) * d, B.c[1] + Math.sin(a) * d, 50 + r() * 40, null, 16); } });
+  for (let c = 0; c < 40; c++) { const x = (r() * 2 - 1) * 600, z = (r() * 2 - 1) * 600; if (W.heightAt(x, z) > 1.5) spill(x, z, 50 + r() * 40, null, 16); }
   dirty = true;
 }
 function spill(x, z, total, owner, spread) {
@@ -61,6 +61,11 @@ function pack() { return zlib.gzipSync(JSON.stringify({ ...S, terrain: W.encode(
 function unpack(buf) {
   const o = JSON.parse(zlib.gunzipSync(buf).toString());
   W.genWorld(); W.decode(o.terrain); delete o.terrain; S = o;
+  if (S.ver !== W.WORLD_VER) { // the world's shape changed: start a new map, keep who the players are
+    const keep = S.players || {}; freshWorld();
+    for (const t in keep) S.players[t] = { ...keep[t], acq: [], pos: null };
+    log('world reset to version', W.WORLD_VER);
+  }
 }
 async function load() {
   try {
@@ -224,8 +229,7 @@ setInterval(() => {
   if (tick % 3 === 0) {
     const all = Object.values(S.mana), neutral = all.filter(m => !m.o).length;
     if (all.length < 260 && neutral < 170) {
-      const B = W.BIOMES[Math.random() * 6 | 0];
-      for (let t = 0; t < 10; t++) { const x = B.c[0] + (Math.random() * 2 - 1) * 300, z = B.c[1] + (Math.random() * 2 - 1) * 300; if (W.heightAt(x, z) > 1 && Math.abs(x) < W.HALF - 20 && Math.abs(z) < W.HALF - 20) { spill(x, z, 40 + Math.random() * 50, null, 14); break; } }
+      for (let t = 0; t < 10; t++) { const x = (Math.random() * 2 - 1) * 620, z = (Math.random() * 2 - 1) * 620; if (W.heightAt(x, z) > 1 && Math.abs(x) < W.HALF - 20 && Math.abs(z) < W.HALF - 20) { spill(x, z, 40 + Math.random() * 50, null, 14); break; } }
     }
   }
 }, 1000);

@@ -21,13 +21,9 @@ function ridge(x, y) { let s = 0, a = 1, f = 1, n = 0; for (let i = 0; i < 4; i+
 
 /* ---------- biomes ---------- */
 const BIOMES = [
-  { id: 'meadow', name: 'Луга', c: [0, 0], col: [.36, .6, .25], snow: 999, sand: 1, tree: 'oak', td: .75, fog: [.62, .75, .9] },
-  { id: 'peaks', name: 'Пики Виверны', c: [40, -560], col: [.47, .44, .4], snow: 58, sand: .4, tree: 'pine', td: .45, fog: [.66, .72, .82] },
-  { id: 'tundra', name: 'Тундра', c: [-520, -380], col: [.86, .9, .96], snow: 999, sand: 0, tree: 'snowpine', td: .4, fog: [.85, .9, .97] },
-  { id: 'desert', name: 'Пустыня', c: [520, -320], col: [.86, .73, .47], snow: 999, sand: 1, tree: 'palm', td: .12, fog: [.93, .82, .62] },
-  { id: 'swamp', name: 'Болота', c: [-480, 420], col: [.31, .39, .22], snow: 999, sand: .25, tree: 'willow', td: .6, fog: [.55, .62, .5] },
-  { id: 'ash', name: 'Пепельные земли', c: [470, 440], col: [.25, .21, .2], snow: 999, sand: 0, tree: 'dead', td: .22, fog: [.55, .38, .33] }
+  { id: 'desert', name: 'Пустыня', c: [0, 0], col: [.86, .73, .47], snow: 999, sand: 1, tree: 'palm', td: .12, fog: [.93, .82, .64] }
 ];
+const WORLD_VER = 2;
 const G = 200, CELL = 8, HALF = G * CELL / 2, VN = G + 1, NV = VN * VN;
 const H = new Float32Array(NV), BC = new Float32Array(NV * 3), SNOW = new Float32Array(NV), SAND = new Float32Array(NV),
   SCORCH = new Float32Array(NV), FROST = new Float32Array(NV), BIO = new Uint8Array(NV);
@@ -36,35 +32,58 @@ const LV = [0, 80, 220, 450, 800, 1300];
 const castleR = level => 9 + level * 5;
 const levelFor = stored => { let l = 1; for (let i = 0; i < LV.length; i++) if (stored >= LV[i]) l = i + 1; return l; };
 
-function bweights(x, z) {
-  const wx = x + noise(x * .004, z * .004) * 110, wz = z + noise(x * .004 + 31.7, z * .004 + 7.3) * 110;
-  const d = BIOMES.map(b => Math.hypot(wx - b.c[0], wz - b.c[1])); const m = Math.min(...d);
-  const w = d.map(v => Math.exp(-(v - m) / 40)); const s = w.reduce((a, b) => a + b, 0); return w.map(v => v / s);
+function bweights() { return [1]; }
+function desertH(x, z) {
+  const n1 = fbm(x * .005, z * .005, 4), n2 = fbm(x * .02 + 50, z * .02, 3);
+  const dir = (x * .8 + z * .35) * .05 + n1 * 3.2;
+  let h = 7 + 5.5 * Math.sin(dir) * (.55 + .45 * n2) + 2.2 * Math.sin(dir * 2.3 + 1) * (.5 + .5 * n1) + 7 * n1 + 1.5 * n2;
+  const m = noise(x * .0045 + 20.3, z * .0045 - 11.7), t = clamp((m - .3) / .07, 0, 1);
+  h += t * t * (3 - 2 * t) * (24 + 8 * noise(x * .03, z * .03));
+  return h;
 }
-function bheight(i, x, z) {
-  const n1 = fbm(x * .006, z * .006, 4), n2 = fbm(x * .022 + 50, z * .022, 3);
-  switch (i) {
-    case 0: return 7 + 16 * n1 + 4 * n2;
-    case 1: return 22 + 80 * ridge(x * .007, z * .007) + 8 * n2;
-    case 2: return 10 + 34 * (n1 * .5 + .5) + 6 * n2;
-    case 3: return 6 + 6 * Math.sin((x * .8 + z * .35) * .05 + n1 * 3) + 5 * n2 + 8 * n1;
-    case 4: return 1.2 + 4 * n1 + 3.5 * n2;
-    case 5: { const d = Math.hypot(x - 470, z - 440); let v = 8 + 20 * (n1 * .5 + .5) + 5 * n2 + Math.max(0, 75 - d * .42); if (d < 22) v -= (22 - d) * 1.1; return v; }
+function biomeAt() { return 0; }
+/* oases and the caravan roads between them (deterministic, shared by server and clients) */
+const OASES = [], ROADS = [];
+{
+  const R = mulberry(31); OASES.push([40, 70]);
+  for (let tries = 0; OASES.length < 8 && tries < 400; tries++) {
+    const a = R() * 6.2832, d = 160 + R() * 400, x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (OASES.every(o => Math.hypot(o[0] - x, o[1] - z) > 210)) OASES.push([x, z]);
   }
-  return 0;
+  // minimum spanning tree + one extra loop road
+  const inT = [0], edges = [];
+  while (inT.length < OASES.length) {
+    let best = null;
+    for (const i of inT) for (let j = 0; j < OASES.length; j++) if (!inT.includes(j)) { const d = Math.hypot(OASES[i][0] - OASES[j][0], OASES[i][1] - OASES[j][1]); if (!best || d < best[2]) best = [i, j, d]; }
+    edges.push(best); inT.push(best[1]);
+  }
+  let far = null; for (let i = 1; i < OASES.length; i++) for (let j = i + 1; j < OASES.length; j++) { const d = Math.hypot(OASES[i][0] - OASES[j][0], OASES[i][1] - OASES[j][1]); if (d < 420 && !edges.some(e => (e[0] === i && e[1] === j) || (e[0] === j && e[1] === i)) && (!far || d < far[2])) far = [i, j, d]; }
+  if (far) edges.push(far);
+  for (const [i, j] of edges) {
+    const A = OASES[i], B = OASES[j], dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L, n = Math.ceil(L / 6), bend = (R() - .5) * L * .35, pts = [];
+    for (let k = 0; k <= n; k++) { const t = k / n, w = Math.sin(t * Math.PI) * bend + Math.sin(t * Math.PI * 3 + i) * 12 * Math.sin(t * Math.PI); pts.push([A[0] + dx * t + nx * w, A[1] + dz * t + nz * w]); }
+    ROADS.push(pts);
+  }
 }
-function biomeAt(x, z) { const w = bweights(x, z); let b = 0; for (let i = 1; i < 6; i++) if (w[i] > w[b]) b = i; return b; }
 function genWorld() {
+  const B = BIOMES[0];
   for (let j = 0; j < VN; j++) for (let i = 0; i < VN; i++) {
-    const x = -HALF + i * CELL, z = -HALF + j * CELL, k = j * VN + i, w = bweights(x, z);
-    let h = 0, r = 0, g = 0, b = 0, sn = 0, sa = 0, top = 0;
-    for (let q = 0; q < 6; q++) { if (w[q] < .002) continue; const B = BIOMES[q]; h += w[q] * bheight(q, x, z); r += w[q] * B.col[0]; g += w[q] * B.col[1]; b += w[q] * B.col[2]; sn += w[q] * Math.min(B.snow, 300); sa += w[q] * B.sand; if (w[q] > w[top]) top = q; }
+    const x = -HALF + i * CELL, z = -HALF + j * CELL, k = j * VN + i;
+    let h = desertH(x, z);
     const rad = Math.hypot(x, z) + noise(x * .01, z * .01) * 40; h -= Math.max(0, rad - 640) * .32;
-    const sea = noise(x * .0035 + 9.1, z * .0035 - 3.3); if (sea > .32) h -= (sea - .32) * 90;
     const v = .9 + .2 * noise(x * .05, z * .05);
-    H[k] = h; BC[k * 3] = r * v; BC[k * 3 + 1] = g * v; BC[k * 3 + 2] = b * v; SNOW[k] = sn; SAND[k] = sa; BIO[k] = top;
-    SCORCH[k] = 0; FROST[k] = 0;
+    H[k] = h; BC[k * 3] = B.col[0] * v; BC[k * 3 + 1] = B.col[1] * v; BC[k * 3 + 2] = B.col[2] * v; SNOW[k] = 999; SAND[k] = 1; BIO[k] = 0; SCORCH[k] = 0; FROST[k] = 0;
   }
+  const hook = W.onDeform; W.onDeform = null;
+  // roads: smooth the dunes along each road into a gentle causeway
+  for (const pts of ROADS) {
+    const raw = pts.map(p => Math.max(1.4, heightAt(p[0], p[1])));
+    const prof = raw.map((_, k) => { let s = 0, c = 0; for (let q = -8; q <= 8; q++) { const v = raw[k + q]; if (v !== undefined) { s += v; c++; } } return s / c; });
+    pts.forEach((p, k) => deform(p[0], p[1], 13, (kk, t) => { const w = t < .5 ? 1 : 1 - (t - .5) / .5; H[kk] = lerp(H[kk], prof[k], clamp(w, 0, 1) * .85); }));
+  }
+  // oases: a lake with a gentle shore
+  for (const [x, z] of OASES) deform(x, z, 46, (kk, t) => { const w = t < .45 ? 1 : 1 - (t - .45) / .55, sm = w * w * (3 - 2 * w); H[kk] = lerp(H[kk], t < .45 ? -3 + t * 4 : 1.2 + (t - .45) * 6, sm); });
+  W.onDeform = hook;
 }
 const gidx = (x, z) => { const i = clamp(Math.round((x + HALF) / CELL), 0, G), j = clamp(Math.round((z + HALF) / CELL), 0, G); return j * VN + i; };
 function heightAt(x, z) {
@@ -119,7 +138,7 @@ function decode(t) {
 }
 
 Object.assign(W, { clamp, lerp, mulberry, noise, fbm, BIOMES, G, CELL, HALF, VN, NV, H, BC, SNOW, SAND, SCORCH, FROST, BIO, LV, castleR, levelFor,
-  bweights, biomeAt, genWorld, gidx, heightAt, groundAt, deform, scorchAt, stormStrikes, strike, blizStart, blizEnd, quake, crater, VOLC_STEPS,
+  bweights, biomeAt, genWorld, OASES, ROADS, WORLD_VER, gidx, heightAt, groundAt, deform, scorchAt, stormStrikes, strike, blizStart, blizEnd, quake, crater, VOLC_STEPS,
   volcanoStep, volcanoEnd, flatten, applySpell, encode, decode, AREA: ['storm', 'blizzard', 'quake', 'meteor', 'volcano'] });
 if (typeof module !== 'undefined' && module.exports) module.exports = W; else root.World = W;
 })(typeof self !== 'undefined' ? self : this);
