@@ -10,7 +10,7 @@ const W = require('./public/world.js');
 const PORT = +process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const SAVE_EVERY = 20000;
-const BOSS_RESPAWN = 150000;
+const BOSS_RESPAWN = 600000;
 const BOSSES = { djinn: { b: 0, spell: 'storm' }, wyvern: { b: 1, spell: 'rapid' }, hydra: { b: 2, spell: 'blizzard' }, colossus: { b: 3, spell: 'quake' }, crabqueen: { b: 4, spell: 'meteor' }, firewyrm: { b: 5, spell: 'volcano' } };
 const SPELLS = new Set(['rapid', 'storm', 'blizzard', 'quake', 'meteor', 'volcano']);
 const PALETTE = ['#3d7bff', '#ffd21f', '#00c2c7', '#ff7ab6', '#f4f4f4', '#e53935', '#2bb34a', '#a64dff', '#ff9f43', '#7bed9f'];
@@ -25,7 +25,7 @@ function freshWorld() {
   W.genWorld();
   S = { ver: W.WORLD_VER, next: 1, created: Date.now(), castles: {}, players: {}, mana: {}, urns: {}, bossDead: {}, stats: { spells: 0 } };
   const r = W.mulberry(7);
-  for (let c = 0; c < 40; c++) { const x = (r() * 2 - 1) * 600, z = (r() * 2 - 1) * 600; if (W.heightAt(x, z) > 1.5) spill(x, z, 50 + r() * 40, null, 16); }
+  for (let c = 0; c < 160; c++) { const x = (r() * 2 - 1) * W.HALF * .8, z = (r() * 2 - 1) * W.HALF * .8; if (W.heightAt(x, z) > 1.5) spill(x, z, 50 + r() * 40, null, 16); }
   dirty = true;
 }
 function spill(x, z, total, owner, spread) {
@@ -33,7 +33,7 @@ function spill(x, z, total, owner, spread) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * 6.28, r = Math.random() * (spread || 14), px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
     if (Math.abs(px) > W.HALF - 15 || Math.abs(pz) > W.HALF - 15 || W.heightAt(px, pz) < -6) continue;
-    if (Object.keys(S.mana).length > 340) break;
+    if (Object.keys(S.mana).length > 1000) break;
     const m = { id: newId('m'), x: +px.toFixed(1), z: +pz.toFixed(1), v: +v.toFixed(1), o: owner || null };
     S.mana[m.id] = m; out.push(m);
   }
@@ -228,8 +228,8 @@ setInterval(() => {
   for (const k of Object.values(S.castles)) { const max = 160 * k.level; if (k.hp < max) { k.hp = Math.min(max, k.hp + k.level * 2); if (tick % 5 === 0) broadcast({ t: 'ch', id: k.id, hp: Math.round(k.hp) }); } }
   if (tick % 3 === 0) {
     const all = Object.values(S.mana), neutral = all.filter(m => !m.o).length;
-    if (all.length < 260 && neutral < 170) {
-      for (let t = 0; t < 10; t++) { const x = (Math.random() * 2 - 1) * 620, z = (Math.random() * 2 - 1) * 620; if (W.heightAt(x, z) > 1 && Math.abs(x) < W.HALF - 20 && Math.abs(z) < W.HALF - 20) { spill(x, z, 40 + Math.random() * 50, null, 14); break; } }
+    if (all.length < 900 && neutral < 640) {
+      for (let t = 0; t < 10; t++) { const x = (Math.random() * 2 - 1) * W.HALF * .8, z = (Math.random() * 2 - 1) * W.HALF * .8; if (W.heightAt(x, z) > 1 && Math.abs(x) < W.HALF - 20 && Math.abs(z) < W.HALF - 20) { spill(x, z, 40 + Math.random() * 50, null, 14); break; } }
     }
   }
 }, 1000);

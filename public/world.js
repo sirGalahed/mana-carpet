@@ -23,8 +23,8 @@ function ridge(x, y) { let s = 0, a = 1, f = 1, n = 0; for (let i = 0; i < 4; i+
 const BIOMES = [
   { id: 'desert', name: 'Пустыня', c: [0, 0], col: [.86, .73, .47], snow: 999, sand: 1, tree: 'palm', td: .12, fog: [.93, .82, .64] }
 ];
-const WORLD_VER = 2;
-const G = 200, CELL = 8, HALF = G * CELL / 2, VN = G + 1, NV = VN * VN;
+const WORLD_VER = 3;
+const G = 640, CELL = 8, HALF = G * CELL / 2, VN = G + 1, NV = VN * VN;
 const H = new Float32Array(NV), BC = new Float32Array(NV * 3), SNOW = new Float32Array(NV), SAND = new Float32Array(NV),
   SCORCH = new Float32Array(NV), FROST = new Float32Array(NV), BIO = new Uint8Array(NV);
 /* castle levels: mana stored needed for level 1..6 */
@@ -45,10 +45,10 @@ function biomeAt() { return 0; }
 /* oases and the caravan roads between them (deterministic, shared by server and clients) */
 const OASES = [], ROADS = [];
 {
-  const R = mulberry(31); OASES.push([40, 70]);
-  for (let tries = 0; OASES.length < 8 && tries < 400; tries++) {
-    const a = R() * 6.2832, d = 160 + R() * 400, x = Math.cos(a) * d, z = Math.sin(a) * d;
-    if (OASES.every(o => Math.hypot(o[0] - x, o[1] - z) > 210)) OASES.push([x, z]);
+  const R = mulberry(31); OASES.push([140, 120]);
+  for (let tries = 0; OASES.length < 24 && tries < 4000; tries++) {
+    const a = R() * 6.2832, d = 200 + R() * (HALF * .78), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (OASES.every(o => Math.hypot(o[0] - x, o[1] - z) > 520)) OASES.push([x, z]);
   }
   // minimum spanning tree + one extra loop road
   const inT = [0], edges = [];
@@ -57,7 +57,7 @@ const OASES = [], ROADS = [];
     for (const i of inT) for (let j = 0; j < OASES.length; j++) if (!inT.includes(j)) { const d = Math.hypot(OASES[i][0] - OASES[j][0], OASES[i][1] - OASES[j][1]); if (!best || d < best[2]) best = [i, j, d]; }
     edges.push(best); inT.push(best[1]);
   }
-  let far = null; for (let i = 1; i < OASES.length; i++) for (let j = i + 1; j < OASES.length; j++) { const d = Math.hypot(OASES[i][0] - OASES[j][0], OASES[i][1] - OASES[j][1]); if (d < 420 && !edges.some(e => (e[0] === i && e[1] === j) || (e[0] === j && e[1] === i)) && (!far || d < far[2])) far = [i, j, d]; }
+  let far = null; for (let i = 1; i < OASES.length; i++) for (let j = i + 1; j < OASES.length; j++) { const d = Math.hypot(OASES[i][0] - OASES[j][0], OASES[i][1] - OASES[j][1]); if (d < 1100 && !edges.some(e => (e[0] === i && e[1] === j) || (e[0] === j && e[1] === i)) && (!far || d < far[2])) far = [i, j, d]; }
   if (far) edges.push(far);
   for (const [i, j] of edges) {
     const A = OASES[i], B = OASES[j], dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L, n = Math.ceil(L / 6), bend = (R() - .5) * L * .35, pts = [];
@@ -70,7 +70,7 @@ function genWorld() {
   for (let j = 0; j < VN; j++) for (let i = 0; i < VN; i++) {
     const x = -HALF + i * CELL, z = -HALF + j * CELL, k = j * VN + i;
     let h = desertH(x, z);
-    const rad = Math.hypot(x, z) + noise(x * .01, z * .01) * 40; h -= Math.max(0, rad - 640) * .32;
+    const rad = Math.hypot(x, z) + noise(x * .01, z * .01) * 40; h -= Math.max(0, rad - HALF * .86) * .32;
     const v = .9 + .2 * noise(x * .05, z * .05);
     H[k] = h; BC[k * 3] = B.col[0] * v; BC[k * 3 + 1] = B.col[1] * v; BC[k * 3 + 2] = B.col[2] * v; SNOW[k] = 999; SAND[k] = 1; BIO[k] = 0; SCORCH[k] = 0; FROST[k] = 0;
   }

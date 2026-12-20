@@ -79,6 +79,9 @@ label.nm{display:flex;gap:10px;align-items:center;justify-content:center;margin:
 #online{opacity:.85;font-size:12px;margin-top:2px}
 #mapw{top:10px;right:10px;width:min(170px,30vw)}
 #map{width:100%;aspect-ratio:1;border-radius:50%;border:2px solid var(--gold);display:block;box-shadow:0 4px 18px rgba(0,0,0,.5)}
+#bossbar{top:12px;left:50%;transform:translateX(-50%);width:min(380px,44vw);text-align:center;display:none;text-shadow:0 1px 3px #000;font-weight:700}
+#bossbar .bar{height:12px;border:1px solid var(--line)}#bossbar .bar i{background:linear-gradient(90deg,#7a0fd6,#ff3df2)}
+.sp.ready{animation:rdy 1s ease-in-out infinite;border-color:var(--gold)}@keyframes rdy{50%{box-shadow:0 0 18px 4px rgba(243,195,75,.9)}}
 #cross{left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid rgba(255,240,200,.75);border-radius:50%}
 #cross::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#fff;border-radius:50%}
 #flight{left:50%;top:calc(50% + 26px);transform:translateX(-50%);font-size:13px;text-shadow:0 1px 3px #000;white-space:nowrap;opacity:.9}
@@ -129,6 +132,7 @@ body.touch #online{display:none}
   <div id="online">Одиночная игра</div>
  </div>
  <div id="mapw"><canvas id="map" width="200" height="200"></canvas></div>
+ <div id="bossbar"><div id="bossn"></div><div class="bar"><i></i></div></div>
  <div id="cross"></div>
  <div id="flight"></div>
  <div id="log" aria-live="polite"></div>
@@ -167,13 +171,13 @@ const app=new pc.Application(canvas,{graphicsDeviceOptions:{antialias:false,alph
 const device=app.graphicsDevice;device.maxPixelRatio=TOUCH?.8:.5;
 app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);app.setCanvasResolution(pc.RESOLUTION_AUTO);
 addEventListener('resize',()=>{app.resizeCanvas();layoutCam()});
-const FAR=TOUCH?1100:1640;
+const FAR=TOUCH?2200:3280;
 const HORIZON=new pc.Color(.93,.84,.68);
 app.scene.ambientLight=new pc.Color(.56,.52,.5);
 app.scene.fog.type=pc.FOG_LINEAR;app.scene.fog.start=FAR*.35;app.scene.fog.end=FAR*.97;app.scene.fog.color=HORIZON;
 const root=new pc.Entity('world');app.root.addChild(root);
 const sun=new pc.Entity('sun');sun.addComponent('light',{type:'directional',color:new pc.Color(1,.93,.8),intensity:1.3,castShadows:false});sun.setEulerAngles(42,-30,0);app.root.addChild(sun);
-const cam=new pc.Entity('cam');cam.addComponent('camera',{clearColor:HORIZON,nearClip:.06,farClip:FAR,fov:68});app.root.addChild(cam);
+const cam=new pc.Entity('cam');cam.addComponent('camera',{clearColor:HORIZON,nearClip:.14,farClip:FAR,fov:68});app.root.addChild(cam);
 let POST=null;
 function makePost(){try{if(!pc.CameraFrame)return;const cf=new pc.CameraFrame(app,cam.camera);cf.rendering.toneMapping=pc.TONEMAP_NEUTRAL??pc.TONEMAP_ACES;cf.rendering.samples=1;
  cf.bloom.intensity=TOUCH?.015:.025;cf.bloom.blurLevel=TOUCH?5:7;
@@ -244,7 +248,7 @@ function buildMacro(){const img=macroX.createImageData(MS,MS),d=img.data,S=2*HAL
  if(macroT)macroT.setSource(macroC);mapDirty=true}
 
 /* ============ terrain ============ */
-const CH=20,NCH=G/CH,CV=CH+1;const cIdx=[];
+const CH=40,NCH=G/CH,CV=CH+1;const cIdx=[];
 for(let j=0;j<CH;j++)for(let i=0;i<CH;i++){const a=j*CV+i,b=a+1,c=a+CV,d=c+1;cIdx.push(a,c,b,b,c,d)}
 const terrMat=new pc.StandardMaterial();
 const chunks=[];const dirty=new Set();let mapDirty=true;
@@ -357,7 +361,7 @@ void main(){vec4 wp=matrix_model*vec4(aPosition,1.0);float top=pow(1.0-aUv0.y,2.
  wp.x+=(sin(uTime*1.3+ph)*0.6+sin(uTime*3.1+ph*2.0)*0.15)*top;wp.z+=cos(uTime*1.1+ph)*0.35*top;
  vUv=aUv0;vPos=wp.xyz;gl_Position=matrix_viewProjection*wp;}`;
 const TREE_FS=`uniform sampler2D uTex;varying vec2 vUv;varying vec3 vPos;
-void main(){vec4 t=texture2D(uTex,vUv);if(t.a<0.45)discard;float dist=length(uCam-vPos);vec3 V=(uCam-vPos)/dist;vec3 L=normalize(uSunDir);
+void main(){vec4 t=texture2D(uTex,vUv);if(t.a<0.45)discard;float dist=length(uCam-vPos);if(fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453)>1.0-smoothstep(uFogE*0.55,uFogE*0.66,dist))discard;vec3 V=(uCam-vPos)/dist;vec3 L=normalize(uSunDir);
  vec3 a=t.rgb;float back=pow(max(dot(-V,L),0.0),3.0);float top=1.0-vUv.y;
  vec3 col=a*(uSky*1.3+uGround*0.5+uSunCol*(0.45+0.25*top));
  col+=a*vec3(1.0,0.95,0.55)*back*1.4*top;
@@ -388,7 +392,7 @@ class Spr{constructor(m,w,h,far){const e=new pc.Entity();e.addComponent('render'
  at(x,y,z){this.e.setLocalPosition(x,y,z);return this}
  set m(v){this.e.render.meshInstances[0].material=v}
  kill(){SPRS.delete(this);this.e.destroy()}}
-function faceSprites(){const c=cam.getPosition();for(const s of SPRS){const p=s.e.getLocalPosition(),dx=c.x-p.x,dz=c.z-p.z,d2=dx*dx+dz*dz;const on=d2<s.far*s.far&&d2>12;if(s.e.enabled!==on&&!s.hidden)s.e.enabled=on;if(on)s.e.setLocalEulerAngles(0,Math.atan2(dx,dz)*R2D,0)}}
+function faceSprites(){const c=cam.getPosition();for(const s of SPRS){const p=s.e.getLocalPosition(),dx=c.x-p.x,dz=c.z-p.z,d2=dx*dx+dz*dz;const on=d2<s.far*s.far&&d2>12;if(s.e.enabled!==on&&!s.hidden)s.e.enabled=on;if(on)s.e.setLocalEulerAngles(0,Math.atan2(dx,dz)*R2D,s.roll||0)}}
 const PAL={blue:'#3d7bff',yellow:'#ffd21f',cyan:'#00c2c7',pink:'#ff7ab6',white:'#f4f4f4'};const NEUTRAL='#ff9a1f';
 function shade(hex,f){const c=parseInt(hex.slice(1),16);let r=c>>16,g=c>>8&255,b=c&255;if(f<0){r*=1+f;g*=1+f;b*=1+f}else{r+=(255-r)*f;g+=(255-g)*f;b+=(255-b)*f}return`rgb(${r|0},${g|0},${b|0})`}
 
@@ -596,7 +600,7 @@ void main(){float frond=vCol.a;vec4 t=frond>0.5?texture2D(uFrond,vUv):texture2D(
 const PALMS=[];let palmMat=null,palmEnts=[],palmsDirty=false;
 function planPalms(){PALMS.length=0;const R=mulberry(91);
  const add=(x,z,o={})=>{PALMS.push({x,z,h:o.h??(9+R()*9),lean:[(R()-.5)*.6,(R()-.5)*.6],fr:o.fr??(13+(R()*7|0)),sc:o.sc??(.85+R()*.4),tint:[.85+R()*.25,.85+R()*.25,.8+R()*.25],ph:R()*TAU,dead:R()<.75?2+(R()*4|0):0,dates:R()<.5,young:!!o.young,gone:false})};
- const per=TOUCH?13:22;
+ const per=TOUCH?11:18;
  for(const[ox,oz]of OASES){for(let i=0;i<per;i++){const a=R()*TAU,d=24+R()*40;const x=ox+Math.cos(a)*d,z=oz+Math.sin(a)*d;
    const k=R();if(k<.25){const n=2+(R()*3|0);for(let q=0;q<n;q++)add(x+(R()-.5)*5,z+(R()-.5)*5,{h:5+R()*11})}else if(k<.45)add(x,z,{h:.4,young:true,fr:10+(R()*6|0),sc:.6+R()*.3});else add(x,z)}}
  for(const pts of ROADS)for(let k=10;k<pts.length;k+=24+(R()*24|0)){const p=pts[k];if(R()<.55)add(p[0]+(R()<.5?-1:1)*(10+R()*6),p[1]+(R()-.5)*8,{h:8+R()*6})}}
@@ -693,7 +697,7 @@ let tipT=0;function tip(t){$('sptip').textContent=t;tipT=2.5}
 let flashA=0;function flash(a,c){flashA=Math.max(flashA,a);$('flash').style.background=c}
 
 /* mana */
-function addMana(x,z,val,ownerId,id){if(MANA.length>360)return;const o=ownerId?OWN.get(ownerId):null;const m={id:id||null,x,z,val:val||10,owner:ownerId||null,ph:rnd()*6,claim:null,s:new Spr(M.mana(o?o.color:NEUTRAL),3.2,3.2)};m.y=groundAt(x,z)+2.2;m.s.at(x,m.y,z);MANA.push(m);if(id)MANA_ID.set(id,m);return m}
+function addMana(x,z,val,ownerId,id){if(MANA.length>1100)return;const o=ownerId?OWN.get(ownerId):null;const m={id:id||null,x,z,val:val||10,owner:ownerId||null,ph:rnd()*6,claim:null,s:new Spr(M.mana(o?o.color:NEUTRAL),3.2,3.2)};m.y=groundAt(x,z)+2.2;m.s.at(x,m.y,z);MANA.push(m);if(id)MANA_ID.set(id,m);return m}
 function setManaOwner(m,id){if(m.owner===id)return;m.owner=id;m.claim=null;const o=id?OWN.get(id):null;m.s.m=M.mana(o?o.color:NEUTRAL)}
 function removeMana(m){const i=MANA.indexOf(m);if(i<0)return;MANA.splice(i,1);if(m.id)MANA_ID.delete(m.id);m.s.kill()}
 function spill(x,z,total,ownerId,spread){const n=Math.min(14,Math.max(1,Math.round(total/12))),v=total/n;for(let i=0;i<n;i++){const a=rnd()*TAU,r=rnd()*(spread||14),px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;if(heightAt(px,pz)>-6)addMana(px,pz,v,ownerId)}}
@@ -791,11 +795,11 @@ class Balloon{
 
 /* ============ trees and clouds ============ */
 function plantTrees(){for(const t of TREES)t.s.kill();TREES.length=0;const R=mulberry(77);
- const add=(x,z,k,h)=>{const g=heightAt(x,z);if(g<1.3)return;const w=k.startsWith('palm')?h*.8:k==='acacia'?h*1.15:h*1.35;const t={x,z,h,kind:k,s:new Spr(M.tree(k),w,h,TOUCH?760:1120)};t.y=g+h/2-.3;t.s.at(x,t.y,z);TREES.push(t)};
- for(let i=0;i<(TOUCH?160:320);i++){const x=(R()*2-1)*(HALF-40),z=(R()*2-1)*(HALF-40);const g=heightAt(x,z);if(g<2.5)continue;const sl=Math.abs(heightAt(x+4,z)-heightAt(x-4,z))+Math.abs(heightAt(x,z+4)-heightAt(x,z-4));if(sl>4)continue;
+ const add=(x,z,k,h)=>{const g=heightAt(x,z);if(g<1.3)return;const w=k.startsWith('palm')?h*.8:k==='acacia'?h*1.15:h*1.35;const t={x,z,h,kind:k,s:new Spr(M.tree(k),w,h,TOUCH?1400:2100)};t.y=g+h/2-.3;t.s.at(x,t.y,z);TREES.push(t)};
+ for(let i=0;i<(TOUCH?700:1400);i++){const x=(R()*2-1)*(HALF-40),z=(R()*2-1)*(HALF-40);const g=heightAt(x,z);if(g<2.5)continue;const sl=Math.abs(heightAt(x+4,z)-heightAt(x-4,z))+Math.abs(heightAt(x,z+4)-heightAt(x,z-4));if(sl>4)continue;
   const k=R();add(x,z,k<.25?'acacia':'shrub',k<.25?10+R()*4:3+R()*2)}}
 function burnTrees(x,z,r){for(const t of TREES)if(!t.gone&&!t.burnt&&Math.abs(t.x-x)<r&&Math.abs(t.z-z)<r&&Math.hypot(t.x-x,t.z-z)<r){t.burnt=1;t.s.m=M.tree('burnt');fx('boom',t.x,t.y,t.z,t.h,.5)}}
-function makeClouds(){const R=mulberry(12);for(let i=0;i<(TOUCH?24:44);i++){const w=110+R()*170;const c={x:(R()*2-1)*(HALF+200),z:(R()*2-1)*(HALF+200),y:130+R()*90,s:new Spr(M.cloud(i%4),w,w*.5,FAR*1.1)};c.s.at(c.x,c.y,c.z);CLOUDS.push(c)}}
+function makeClouds(){const R=mulberry(12);for(let i=0;i<(TOUCH?50:100);i++){const w=110+R()*170;const c={x:(R()*2-1)*(HALF+400),z:(R()*2-1)*(HALF+400),y:150+R()*110,s:new Spr(M.cloud(i%4),w,w*.5,FAR*1.1)};c.s.at(c.x,c.y,c.z);CLOUDS.push(c)}}
 function updClouds(dt){for(const c of CLOUDS){c.x+=dt*4;c.z+=dt*1.5;if(c.x>HALF+200)c.x=-HALF-200;if(c.z>HALF+200)c.z=-HALF-200;c.s.at(c.x,c.y,c.z)}}
 
 /* ============ low volumetric-looking clouds you can fly into ============ */
@@ -819,7 +823,7 @@ void main(){vec2 q=vUv-0.5;float r=length(q)*2.0;if(r>1.0)discard;
  if(a<0.01)discard;gl_FragColor=vec4(outGamma(lit),a);}`;
 const LOWC=[];let puffMat=null,cloudK=0;
 function makeLowClouds(){puffMat=shMat('mcPuff',PUFF_VS,PUFF_FS,{aPosition:pc.SEMANTIC_POSITION,aUv0:pc.SEMANTIC_TEXCOORD0},'nodepth');puffMat.setParameter('uNoise',tex(cloudNoiseTex(),{repeat:true,linear:true}));
- const R=mulberry(808);for(let i=0;i<(TOUCH?7:12);i++){const c={x:(R()*2-1)*650,z:(R()*2-1)*650,y:70+R()*55,r:60+R()*50,p:[]};
+ const R=mulberry(808);for(let i=0;i<(TOUCH?16:30);i++){const c={x:(R()*2-1)*HALF*.85,z:(R()*2-1)*HALF*.85,y:70+R()*55,r:60+R()*50,p:[]};
   for(let k=0;k<(TOUCH?7:12);k++){const a=R()*TAU,d=Math.sqrt(R())*c.r*.75;const e=new pc.Entity();const mi=new pc.MeshInstance(quad,puffMat);mi.cull=false;e.addComponent('render',{meshInstances:[mi],castShadows:false});
    const s=c.r*(.55+R()*.5);e.setLocalPosition(c.x+Math.cos(a)*d,c.y+(R()-.5)*c.r*.35,c.z+Math.sin(a)*d);e.setLocalScale(s,s,s);root.addChild(e);c.p.push(e)}LOWC.push(c)}}
 function updLowClouds(dt){if(!puffMat)return;const r=cam.right,u=cam.up,c=cam.getPosition();puffMat.setParameter('uCamR',[r.x,r.y,r.z]);puffMat.setParameter('uCamU',[u.x,u.y,u.z]);
@@ -829,6 +833,25 @@ function updLowClouds(dt){if(!puffMat)return;const r=cam.right,u=cam.up,c=cam.ge
  const fs=lerp(FAR*.35,0,cloudK),fe=lerp(FAR*.97,55,cloudK);SH.fs=fs;SH.fe=fe;app.scene.fog.start=fs;app.scene.fog.end=fe;
  const fc=lin([lerp(.93,.92,cloudK),lerp(.84,.93,cloudK),lerp(.68,.97,cloudK)]);SH.fog=fc;app.scene.fog.color=new pc.Color(lerp(.93,.92,cloudK),lerp(.84,.93,cloudK),lerp(.68,.97,cloudK));
  for(const m of SHADED)m.setParameter('uCloud',cloudK);$('veil').style.opacity=cloudK*.55}
+
+/* ============ bosses: rare, in far lairs, painted in Gemini ============ */
+const BOSSDEF={wyvern:{n:'Виверна',cell:0,fly:1,hp:600,w:26,h:24,spd:30},hydra:{n:'Грифон',cell:1,fly:1,hp:550,w:24,h:22,spd:32},colossus:{n:'Песчаный червь',cell:2,fly:0,hp:800,w:22,h:28,spd:12},
+ crabqueen:{n:'Король крабов',cell:3,fly:0,hp:700,w:26,h:20,spd:10},djinn:{n:'Джинн',cell:6,fly:1,hp:700,w:22,h:26,spd:26},firewyrm:{n:'Стервятник-исполин',cell:7,fly:1,hp:500,w:26,h:20,spd:34}};
+const BOSSES=[],BOSS_DEAD={};
+function bossLair(i){let a=i/6*TAU+.4,d=HALF*.62,x=Math.cos(a)*d,z=Math.sin(a)*d;for(let t=0;t<40&&heightAt(x,z)<2;t++){a+=.05;d*=.97;x=Math.cos(a)*d;z=Math.sin(a)*d}return{x,z}}
+class Boss{constructor(k){const D=BOSSDEF[k];this.k=k;this.D=D;this.hp=D.hp;this.home=bossLair(Object.keys(BOSSDEF).indexOf(k));this.x=this.home.x;this.z=this.home.z;this.y=groundAt(this.x,this.z)+(D.fly?30:D.h/2);this.cd=2;this.wand=rnd()*6;
+  this.s=new Spr(mat('boss'+k,()=>IMG.monsters?cell(IMG.monsters,D.cell):ART.glow('#a33')),D.w,D.h,FAR);BOSSES.push(this)}
+ kill(){this.s.kill();BOSSES.splice(BOSSES.indexOf(this),1)}
+ hit(d,by){if(this.dead)return;this.hp-=d;this.angry=12;if(this.hp<=0&&by==='me')this.die()}
+ die(){this.dead=1;fx('boom',this.x,this.y,this.z,this.D.w*1.8,1);msg(`${this.D.n} повержен!`,'#f3c34b');
+  if(NET.mode==='online')net({t:'bossk',k:this.k,x:this.x,z:this.z});else{spill(this.x,this.z,160,null,20);BOSS_DEAD[this.k]=Date.now()+600000}this.kill()}
+ update(dt){const D=this.D;this.cd-=dt;this.angry=(this.angry||0)-dt;const px=ME.pos.x,pz=ME.pos.z,dp=Math.hypot(px-this.x,pz-this.z);const chase=!ME.dead&&(dp<380||this.angry>0)&&Math.hypot(px-this.home.x,pz-this.home.z)<700;
+  let tx,tz;if(chase){tx=px+Math.cos(FLOW.t*.4)*70;tz=pz+Math.sin(FLOW.t*.4)*70}else{this.wand+=dt*.15;tx=this.home.x+Math.cos(this.wand)*220;tz=this.home.z+Math.sin(this.wand*1.3)*160}
+  const dx=tx-this.x,dz=tz-this.z,d=Math.hypot(dx,dz)||1,sp=D.spd*dt;if(d>2){const nx=this.x+dx/d*sp,nz=this.z+dz/d*sp;if(D.fly||heightAt(nx,nz)>1){this.x=nx;this.z=nz}else this.wand+=1}
+  const g=groundAt(this.x,this.z);this.y=lerp(this.y,D.fly?Math.max(g+18,chase?ME.pos.y+6:g+34):g+D.h/2-1,dt*1.5);
+  if(chase&&dp<320&&this.cd<=0){this.cd=1.4;const sx=this.x,sy=this.y,sz=this.z,ex=ME.pos.x-sx,ey=ME.pos.y-sy,ez=ME.pos.z-sz,l=Math.hypot(ex,ey,ez)||1;launch('fb',sx,sy,sz,ex/l*95,ey/l*95,ez/l*95,'boss',12,true)}
+  const fl=D.fly?1+Math.sin(FLOW.t*7+this.wand)*.06:1;this.s.e.setLocalScale(D.w*fl,D.h,1);this.s.at(this.x,this.y,this.z)}}
+function syncBosses(dead){const now=Date.now();for(const b of BOSSES.slice())if(dead[b.k]&&dead[b.k]>now)b.kill();for(const k in BOSSDEF)if(!(dead[k]&&dead[k]>now)&&!BOSSES.some(b=>b.k===k))new Boss(k)}
 
 /* ============ magic sparks ============ */
 const MOTES=[],TRAIL=[];const MOTE_COLS=['#ffd27a','#8fe4ff','#d9a2ff','#fff2c2'];
@@ -841,7 +864,7 @@ function updMotes(dt){const c=cam.getPosition(),t=FLOW.t;
 
 /* ============ projectiles ============ */
 function launch(kind,x,y,z,vx,vy,vz,by,dmg,fromNet){const o=OWN.get(by);const s=new Spr(kind==='pos'?M.manaS():M.fire(),kind==='pos'?3.2:3.6,kind==='pos'?3.2:3.6);s.at(x,y,z);
- PROJ.push({kind,p:new pc.Vec3(x,y,z),v:new pc.Vec3(vx,vy,vz),by,dmg:dmg||0,life:3.2,s,net:fromNet});
+ PROJ.push({kind,p:new pc.Vec3(x,y,z),v:new pc.Vec3(vx,vy,vz),by,dmg:dmg||0,life:3.2,s,net:fromNet,tr:0,base:kind==='pos'?3.2:3.6});
  if(by==='me'&&!fromNet&&NET.mode==='online')net({t:'fb',k:kind==='pos'?1:0,o:[x,y,z].map(r1),v:[vx,vy,vz].map(r1)})}
 const r1=v=>Math.round(v*10)/10;
 function hurtMe(d){if(ME.dead)return;ME.hp-=d;flash(.3,'#ff2020');if(ME.hp<=0)die()}
@@ -850,14 +873,18 @@ function impact(pr){const p=pr.p;
   if(pr.by!=='me'&&!ME.dead&&Math.hypot(ME.pos.x-p.x,ME.pos.y-p.y,ME.pos.z-p.z)<5)hurtMe(pr.dmg);
   for(const c of CASTLES.slice())if(Math.hypot(c.x-p.x,c.z-p.z)<c.R+4&&p.y<c.y+c.towerH+6)c.hit(pr.dmg,pr.by);
   for(const b of BALLOONS)if(Math.hypot(b.p.x-p.x,b.p.y-p.y,b.p.z-p.z)<6)b.hit(pr.dmg,pr.by);
+  if(pr.by!=='boss')for(const b of BOSSES.slice())if(Math.hypot(b.x-p.x,b.y-p.y,b.z-p.z)<b.D.w*.6)b.hit(pr.dmg,pr.by);
   if(p.y<heightAt(p.x,p.z)+1.5)W.scorchAt(p.x,p.z,7,.35)}
  else fx('glow',p.x,p.y,p.z,6,.4,OWN.get(pr.by)?.color)}
 function updProj(dt){for(let i=PROJ.length-1;i>=0;i--){const pr=PROJ[i],p=pr.p;pr.life-=dt;p.x+=pr.v.x*dt;p.y+=pr.v.y*dt;p.z+=pr.v.z*dt;pr.s.at(p.x,p.y,p.z);
+ pr.s.roll=(pr.s.roll||0)+dt*(pr.kind==='pos'?-540:420);const ps=pr.base*(1+Math.sin(FLOW.t*30+i)*.15);pr.s.e.setLocalScale(ps,ps,1);
+ pr.tr-=dt;if(pr.tr<=0){pr.tr=.025;const c=pr.kind==='pos'?pick(['#8fe4ff','#3d8bff','#d9a2ff']):pick(['#ffd27a','#ff8a1f','#fff2c2']);fx('glow',p.x+rr(-.4,.4),p.y+rr(-.4,.4),p.z+rr(-.4,.4),rr(.8,1.6),.35,c)}
  let hit=p.y<heightAt(p.x,p.z)||p.y<-.5||pr.life<=0;
  if(!hit&&pr.kind==='pos'){for(const m of MANA)if(m.owner!==pr.by&&Math.abs(m.x-p.x)<5&&Math.abs(m.z-p.z)<5&&Math.abs(m.y-p.y)<6){if(!pr.net){setManaOwner(m,pr.by);if(pr.by==='me'&&NET.mode==='online'&&m.id)net({t:'possess',id:m.id})}hit=true;break}}
  else if(!hit){if(pr.by!=='me'&&!ME.dead&&Math.hypot(ME.pos.x-p.x,ME.pos.y-p.y,ME.pos.z-p.z)<3)hit=true;
   if(!hit)for(const c of CASTLES)if(c.own.id!==pr.by){const dh=Math.hypot(c.x-p.x,c.z-p.z);if(dh<c.R+1&&p.y<c.y+c.towerH+2&&(dh<4+c.level||(dh>c.R-3&&p.y<c.y+5+c.level*1.2))){hit=true;break}}
   if(!hit)for(const b of BALLOONS)if(!b.dead&&b.c.own.id!==pr.by&&Math.hypot(b.p.x-p.x,b.p.y-p.y,b.p.z-p.z)<5){hit=true;break}
+  if(!hit&&pr.by!=='boss')for(const b of BOSSES)if(Math.abs(b.x-p.x)<b.D.w*.45&&Math.abs(b.z-p.z)<b.D.w*.45&&Math.abs(b.y-p.y)<b.D.h*.5){hit=true;break}
   if(!hit)for(const r of REMOTE.values())if(r.id!==pr.by&&r.hp>0&&Math.hypot(r.p.x-p.x,r.p.y-p.y,r.p.z-p.z)<3){hit=true;break}}
  if(hit){impact(pr);pr.s.kill();PROJ.splice(i,1)}}}
 
@@ -887,7 +914,7 @@ function buildCastle(){if(ME.dead)return;if(MEO.castle){tip(`Крепость у
  new Castle(MEO,x,z);msg('Крепость заложена! Воздушный шар понесёт ману домой','#f3c34b');refreshBar()}
 function die(){ME.dead=4;ME.hp=0;$('dead').style.display='grid';dropMana(ME.pos.x,ME.pos.z,ME.mana*.5,8);ME.mana*=.5;fx('boom',ME.pos.x,ME.pos.y,ME.pos.z,12,.8)}
 function respawn(){ME.dead=0;ME.hp=maxHp();ME.speed=24;ME.cruise=24;ME.pitch=-5;$('dead').style.display='none';const c=MEO.castle;if(c)ME.pos.set(c.x+c.R+12,c.y+30,c.z);else spawnPoint()}
-function spawnPoint(){const[ox,oz]=OASES[0];ME.pos.set(ox+70,heightAt(ox+70,oz+60)+30,oz+60);ME.yaw=50}
+function spawnPoint(){ME.pos.set(0,groundAt(0,0)+35,0);ME.yaw=40;ME.pitch=-6}
 
 /* spell buttons: desktop bar and the touch buttons above the right stick */
 const held={fireball:false,possess:false};
@@ -988,7 +1015,7 @@ function applyWelcome(m){lsSet('mc_token',m.token);NET.pid=m.you.id;ME.name=MEO.
  if(chunks.length){for(const c of chunks)buildChunk(c);dirty.clear();buildMacro();buildDepth();plantTrees();if(palmMat){for(const p of PALMS)p.gone=false;palmsDirty=true}if(adobeMat){planVillages();villDirty=true}}
  for(const c of CASTLES.slice())c.remove();CASTLE_ID.clear();for(const c of w.castles||[])netCastle(c,true);
  for(const b of MANA.slice())removeMana(b);for(const b of w.mana||[])addMana(+b.x,+b.z,+b.v,b.o?oid(b.o):null,b.id);
- for(const id of [...REMOTE.keys()])dropRemote(id);for(const id in m.online||{}){const o=m.online[id];upsertRemote(id,o.n,o.c,o.p,{hp:1})}
+ syncBosses(w.bossDead||{});for(const id of [...REMOTE.keys()])dropRemote(id);for(const id in m.online||{}){const o=m.online[id];upsertRemote(id,o.n,o.c,o.p,{hp:1})}
  refreshBar();NET.welcomed=true}
 function onNet(m){switch(m.t){
  case 'ps':upsertRemote(m.id,null,null,m.p,m);break;
@@ -996,6 +1023,8 @@ function onNet(m){switch(m.t){
  case 'leave':{const r=REMOTE.get(m.id);if(r)msg(`${r.o.name} покинул мир`,'#bfe0ff');dropRemote(m.id);break}
  case 'fb':if(Array.isArray(m.o)&&Array.isArray(m.v))launch(m.k?'pos':'fb',+m.o[0],+m.o[1],+m.o[2],+m.v[0],+m.v[1],+m.v[2],oid(m.id),14,true);break;
  case 'castle':netCastle(m.c,false);break;
+ case 'bd':{for(const b of BOSSES.slice())if(b.k===m.k){if(!b.dead)fx('boom',b.x,b.y,b.z,b.D.w*1.8,1);b.kill()}if(oid(m.by)!=='me'&&BOSSDEF[m.k])msg(`${String(m.n).slice(0,20)} победил: ${BOSSDEF[m.k].n}`,'#f3c34b');break}
+ case 'ba':if(BOSSDEF[m.k]&&!BOSSES.some(b=>b.k===m.k)){new Boss(m.k);msg(`Где-то в пустыне снова появился ${BOSSDEF[m.k].n}`,'#ff9ad0')}break;
  case 'ch':{const k=CASTLE_ID.get(m.id);if(k)k.hp=+m.hp;break}
  case 'cr':{const k=CASTLE_ID.get(m.id);if(k&&!k.dead){const mine=k.own.id==='me';k.destroy();if(mine&&m.n)msg(`Крепость разрушил ${String(m.n).slice(0,20)}`,'#ff6a6a')}break}
  case 'ma':for(const b of m.l||[])if(!MANA_ID.has(b.id))addMana(+b.x,+b.z,+b.v,b.o?oid(b.o):null,b.id);break;
@@ -1011,7 +1040,7 @@ function netTick(dt){if(!NET.on)return;netT-=dt;hitT-=dt;
 
 /* ============ minimap & HUD ============ */
 const mapC=$('map'),mctx=mapC.getContext('2d');let mapT=0;
-function drawMap(dt){mapT-=dt;if(mapT>0)return;mapT=.15;const Wd=mapC.width,S=Wd/(HALF*2),zoom=2.4;
+function drawMap(dt){mapT-=dt;if(mapT>0)return;mapT=.15;const Wd=mapC.width,S=Wd/(HALF*2),zoom=7;
  mctx.save();mctx.fillStyle='#1d4f60';mctx.fillRect(0,0,Wd,Wd);mctx.translate(Wd/2,Wd/2);mctx.rotate(ME.yaw/R2D);mctx.scale(zoom,zoom);mctx.translate(-(ME.pos.x+HALF)*S,-(ME.pos.z+HALF)*S);mctx.drawImage(macroC,0,0,Wd,Wd);
  const P=(x,z)=>[(x+HALF)*S,(z+HALF)*S];
  for(const m of MANA){const[a,b]=P(m.x,m.z);mctx.fillStyle=m.owner?OWN.get(m.owner)?.color||'#fff':NEUTRAL;mctx.fillRect(a-.6,b-.6,1.2,1.2)}
@@ -1024,7 +1053,9 @@ function updHud(dt){if(flashA>0)flashA=Math.max(0,flashA-dt*2.5);$('flash').styl
  $('mpt').textContent=(ME.mana|0)+' / '+mm;$('mpb').firstChild.style.width=clamp(ME.mana/mm*100,0,100)+'%';
  const c=MEO.castle;if(c){const nx=LV[c.level]??null;$('cst').textContent=`Крепость ур. ${c.level}`;$('csn').textContent=nx!=null?`${c.stored|0}/${nx}`:`${c.stored|0}`;$('csb').firstChild.style.width=(nx?clamp((c.stored-LV[c.level-1])/(nx-LV[c.level-1])*100,0,100):100)+'%'}
  else{$('cst').textContent=TOUCH?'Нет крепости — 🏰':'Нет крепости — клавиша 3';$('csn').textContent='40 маны';$('csb').firstChild.style.width='0%'}
- $('flight').textContent=hudFlight;if(tipT>0){tipT-=.1;if(tipT<=0)$('sptip').textContent=''}}
+ $('flight').textContent=hudFlight;
+ let nb=null,nd=420;for(const b of BOSSES){const d=Math.hypot(b.x-ME.pos.x,b.z-ME.pos.z);if(d<nd){nd=d;nb=b}}const bb=$('bossbar');if(nb){bb.style.display='block';$('bossn').textContent=nb.D.n;bb.querySelector('i').style.width=clamp(nb.hp/nb.D.hp*100,0,100)+'%'}else bb.style.display='none';
+ const cb=document.querySelector('.sp[data-k=castle]');if(cb)cb.classList.toggle('ready',!MEO.castle&&ME.mana>=40);if(tipT>0){tipT-=.1;if(tipT<=0)$('sptip').textContent=''}}
 
 /* ============ loop ============ */
 let upT=0,waterT=0;
@@ -1037,10 +1068,10 @@ app.on('update',dt=>{if(!ready)return;dt=Math.min(dt,.05);
  updShaders();
  const cp=cam.getPosition();sky.setPosition(cp.x,cp.y,cp.z);
  for(const f of FLAGS)f.e.setLocalEulerAngles(90,Math.sin(FLOW.t*3+f.ph)*12,Math.sin(FLOW.t*5+f.ph)*6);
- if(palmsDirty&&palmMat)buildPalms();if(villDirty&&adobeMat)buildVillages();updMotes(dt);updLowClouds(dt);
+ if(palmsDirty&&palmMat)buildPalms();if(villDirty&&adobeMat)buildVillages();updMotes(dt);updLowClouds(dt);for(const b of BOSSES.slice())b.update(dt);
  updCarpet(dt);updFringe();updHands(dt);flushDirty();faceSprites();
  if(started){updHud(dt);drawMap(dt);netTick(dt);
-  upT-=dt;if(upT<=0){upT=3;if(NET.mode!=='online'){const neutral=MANA.filter(m=>!m.owner).length;if(MANA.length<220&&neutral<150){for(let t=0;t<10;t++){const x=rr(-600,600),z=rr(-600,600);if(heightAt(x,z)>1.5){spill(x,z,rr(40,90),null,14);break}}}for(const c of CASTLES)c.hp=Math.min(c.maxHp,c.hp+c.level*2)}}}});
+  upT-=dt;if(upT<=0){upT=3;if(NET.mode!=='online'){const neutral=MANA.filter(m=>!m.owner).length;if(MANA.length<800&&neutral<600){for(let t=0;t<10;t++){const x=rr(-HALF*.8,HALF*.8),z=rr(-HALF*.8,HALF*.8);if(heightAt(x,z)>1.5){spill(x,z,rr(40,90),null,14);break}}}for(const c of CASTLES)c.hp=Math.min(c.maxHp,c.hp+c.level*2);syncBosses(BOSS_DEAD)}}}});
 
 /* ============ boot ============ */
 const step=(t,f)=>new Promise(r=>{$('prog').textContent=t;setTimeout(()=>{f();r()},20)});
@@ -1051,7 +1082,7 @@ async function boot(){const nm=lsGet('mc_name');if(nm){ME.name=MEO.name=nm}$('nm
  await step('Рисуем песок, скалы и дороги…',()=>buildMacro());
  await step('Строим ландшафт…',()=>{makeTerrain();makeWater();makeSky();makeCastleMats();makeCarpet();makeFringe();makeHands();makePost();for(const k of CASTLES)k.build()});
  await step('Сажаем пальмы и пускаем облака…',()=>{plantTrees();makePalms();makeVillages();makeClouds();makeLowClouds();makeMotes();for(const k of CASTLES)k.clearTrees()});
- if(!online){NET.mode='offline';const R=mulberry(500);for(let c=0;c<40;c++){const x=(R()*2-1)*600,z=(R()*2-1)*600;if(heightAt(x,z)>1.5)spill(x,z,50+R()*40,null,16)}}
+ if(!online){NET.mode='offline';syncBosses(BOSS_DEAD);const R=mulberry(500);for(let c=0;c<160;c++){const x=(R()*2-1)*HALF*.8,z=(R()*2-1)*HALF*.8;if(heightAt(x,z)>1.5)spill(x,z,50+R()*40,null,16)}}
  if(!ME._restored){const c=MEO.castle;if(c)ME.pos.set(c.x+c.R+12,c.y+30,c.z);else spawnPoint()}
  refreshBar();ready=true;updOnline();$('start').classList.add('menu');const go=$('go');go.disabled=false;go.textContent='Взлететь';
  $('prog').textContent=online?'Общий мир на связи. Прогресс сохраняется на сервере.':'Сервер мира недоступен — одиночная игра.'}
