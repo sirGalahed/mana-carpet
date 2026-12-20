@@ -448,12 +448,14 @@ const carpet=new pc.Entity('carpet');
 function makeCarpet(){const t=tex(carpetTex());const m=new pc.StandardMaterial();m.diffuseMap=t;m.cull=pc.CULLFACE_NONE;m.gloss=.25;m.specular=new pc.Color(.06,.05,.04);m.update();
  carpet.addComponent('render',{meshInstances:[new pc.MeshInstance(carpetMesh,m)],castShadows:false});cam.addChild(carpet)}
 const FLOW={t:0,lift:0,twist:0,speed:0};const TASSELS=[];
-function updCarpet(dt){FLOW.t+=dt;const t=FLOW.t,f=clamp(FLOW.speed/55,.25,1.8),lift=FLOW.lift,tw=FLOW.twist;const baseY=innerWidth/innerHeight<1?-1.25:-.98;
+function updCarpet(dt){FLOW.t+=dt;const t=FLOW.t,f=clamp(FLOW.speed/55,.25,1.8),lift=FLOW.lift,tw=FLOW.twist;
+ // far edge ~10% of the screen above the bottom, side edges just inside the view
+ const tv=Math.tan(cam.camera.fov/2/R2D),asp=innerWidth/innerHeight,zF=1.6;const baseY=-zF*.8*tv;const CWd=2*zF*tv*asp*.86;
  for(let j=0;j<CNZ;j++){const u=j/(CNZ-1);for(let i=0;i<CNX;i++){const s=i/(CNX-1)*2-1,k=(j*CNX+i)*3;
   const wave=.06*f*Math.sin(u*8-t*7.5*(.6+f*.4)+s*2.4)*u+.03*f*Math.sin(s*7+t*11+u*4)*(.3+u)+.02*f*Math.sin(s*3-t*5)*Math.abs(s);
   const edge=Math.abs(s)>.75?.05*f*Math.sin(t*15+u*12+s*3)*(Math.abs(s)-.75)*4*u:0;
-  const y=baseY+wave+edge+lift*.22*u*u+tw*.25*s*(.4+u)-.09*s*s;
-  CP[k]=s*CW_/2*(1-.04*u*Math.abs(lift));CP[k+1]=y;CP[k+2]=-.35-u*CL_}}
+  const y=baseY+wave*.7+edge*.7+lift*.12*u*u+tw*.18*s*(.4+u)-.05*s*s;
+  CP[k]=s*CWd/2*(1-.04*u*Math.abs(lift));CP[k+1]=y;CP[k+2]=-.3-u*1.3}}
  for(let j=0;j<CNZ;j++)for(let i=0;i<CNX;i++){const k=(j*CNX+i)*3,a=(j*CNX+Math.min(i+1,CNX-1))*3,b=(j*CNX+Math.max(i-1,0))*3,c=(Math.min(j+1,CNZ-1)*CNX+i)*3,d=(Math.max(j-1,0)*CNX+i)*3;
   const ux=CP[a]-CP[b],uy=CP[a+1]-CP[b+1],uz=CP[a+2]-CP[b+2],vx=CP[c]-CP[d],vy=CP[c+1]-CP[d+1],vz=CP[c+2]-CP[d+2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;if(ny<0){nx=-nx;ny=-ny;nz=-nz}const L=Math.hypot(nx,ny,nz)||1;CN[k]=nx/L;CN[k+1]=ny/L;CN[k+2]=nz/L}
  carpetMesh.setPositions(CP);carpetMesh.setNormals(CN);carpetMesh.update(pc.PRIMITIVE_TRIANGLES)}
