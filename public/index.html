@@ -169,6 +169,13 @@ app.scene.fog.type=pc.FOG_LINEAR;app.scene.fog.start=FAR*.35;app.scene.fog.end=F
 const root=new pc.Entity('world');app.root.addChild(root);
 const sun=new pc.Entity('sun');sun.addComponent('light',{type:'directional',color:new pc.Color(1,.93,.8),intensity:1.3,castShadows:false});sun.setEulerAngles(42,-30,0);app.root.addChild(sun);
 const cam=new pc.Entity('cam');cam.addComponent('camera',{clearColor:HORIZON,nearClip:.06,farClip:FAR,fov:68});app.root.addChild(cam);
+let POST=null;
+function makePost(){try{if(!pc.CameraFrame)return;const cf=new pc.CameraFrame(app,cam.camera);cf.rendering.toneMapping=pc.TONEMAP_NEUTRAL??pc.TONEMAP_ACES;cf.rendering.samples=1;
+ cf.bloom.intensity=TOUCH?.015:.025;cf.bloom.blurLevel=TOUCH?5:7;
+ cf.grading.enabled=true;cf.grading.brightness=.86;cf.grading.contrast=1.16;cf.grading.saturation=1.12;cf.grading.tint=new pc.Color(1,.97,.92);
+ cf.vignette.intensity=.38;cf.vignette.inner=.55;cf.vignette.outer=1.15;cf.vignette.curvature=.6;cf.vignette.color=new pc.Color(.12,.04,.18);
+ if(cf.fringing&&!TOUCH)cf.fringing.intensity=6;if(cf.colorEnhance){cf.colorEnhance.enabled=true;cf.colorEnhance.vibrance=.25;cf.colorEnhance.shadows=.15;cf.colorEnhance.highlights=-.1}
+ cf.update();POST=cf}catch(e){console.warn('post off',e);POST=null}}
 function layoutCam(){cam.camera.fov=innerWidth/innerHeight<1?84:68}
 layoutCam();
 
@@ -268,13 +275,15 @@ function makeSky(){const m=shMat('mcSky',SKY_VS,SKY_FS,{aPosition:pc.SEMANTIC_PO
 const lin=c=>[c[0]**2.2,c[1]**2.2,c[2]**2.2];
 const SH={sun:lin([1,.93,.8]).map(v=>v*1.35),sky:lin([.62,.72,.9]).map(v=>v*.62),ground:lin([.85,.7,.5]).map(v=>v*.42),fog:lin([.93,.84,.68]),fs:FAR*.35,fe:FAR*.97};
 const COMMON_FS=`
+#define POSTHDR (uGam>0.5?3.0:12.0)
+
 uniform vec3 uSunDir;uniform vec3 uSunCol;uniform vec3 uSky;uniform vec3 uGround;uniform vec3 uFog;uniform vec3 uCam;uniform float uFogS;uniform float uFogE;uniform float uTime;
 float hash3(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
 vec3 fogIt(vec3 c,float d){return mix(c,uFog,clamp((d-uFogS)/(uFogE-uFogS),0.0,1.0));}
-vec3 outGamma(vec3 c){return pow(max(c,vec3(0.0)),vec3(1.0/2.2));}`;
+uniform float uGam;vec3 outGamma(vec3 c){c=max(c,vec3(0.0));return mix(c,pow(c,vec3(1.0/2.2)),uGam);}`;
 const SHADED=[];
 function shMat(name,vs,fs,attrs,blend){const m=new pc.ShaderMaterial({uniqueName:name,vertexGLSL:vs,fragmentGLSL:'precision highp float;'+COMMON_FS+fs,attributes:attrs});m.cull=pc.CULLFACE_NONE;if(blend){m.blendType=pc.BLEND_NORMAL;m.depthWrite=blend==='nodepth'?false:true}m.update();SHADED.push(m);return m}
-function updShaders(){const L=sun.up,c=cam.getPosition();for(const m of SHADED){m.setParameter('uSunDir',[L.x,L.y,L.z]);m.setParameter('uSunCol',SH.sun);m.setParameter('uSky',SH.sky);m.setParameter('uGround',SH.ground);m.setParameter('uFog',SH.fog);m.setParameter('uCam',[c.x,c.y,c.z]);m.setParameter('uFogS',SH.fs);m.setParameter('uFogE',SH.fe);m.setParameter('uTime',FLOW.t)}}
+function updShaders(){const L=sun.up,c=cam.getPosition();for(const m of SHADED){m.setParameter('uSunDir',[L.x,L.y,L.z]);m.setParameter('uSunCol',SH.sun);m.setParameter('uSky',SH.sky);m.setParameter('uGround',SH.ground);m.setParameter('uFog',SH.fog);m.setParameter('uCam',[c.x,c.y,c.z]);m.setParameter('uFogS',SH.fs);m.setParameter('uFogE',SH.fe);m.setParameter('uTime',FLOW.t);m.setParameter('uGam',POST?0:1)}}
 
 /* sand: macro colour, wind-ripple normals, sheen and a magical glitter that twinkles in the sun */
 const TER_VS=`attribute vec3 aPosition;attribute vec3 aNormal;attribute vec2 aUv0;attribute vec4 aColor;
@@ -296,10 +305,14 @@ void main(){
  vec3 amb=mix(uGround,uSky,n.y*0.5+0.5);
  vec3 col=base*(uSunCol*ndl+amb);
  vec3 Hh=normalize(L+V);col+=uSunCol*pow(max(dot(n,Hh),0.0),40.0)*0.05;
- vec3 cp=vPos*1.7;vec3 cell=floor(cp);float h=hash3(cell);vec3 fr=fract(cp)-0.5;
- float spark=near*step(0.984,h)*smoothstep(0.14,0.0,length(fr.xz))*(0.5+0.5*sin(uTime*(2.0+h*5.0)+h*60.0));
- spark*=pow(max(dot(n,Hh),0.0),3.0)*(1.0-smoothstep(25.0,140.0,dist))*step(0.6,n.y);
- col+=mix(vec3(1.0,0.85,0.55),vec3(0.6,0.85,1.0),fract(h*17.0))*spark*3.0;
+ float spark=0.0;vec3 scol=vec3(0.0);
+ for(int i=0;i<2;i++){float sc=i==0?2.2:0.9;vec3 cp=vPos*sc+float(i)*17.3;vec3 cell=floor(cp);float h=hash3(cell);vec3 fr=fract(cp)-0.5;
+  float tw=pow(0.5+0.5*sin(uTime*(1.5+h*6.0)+h*80.0),6.0);
+  float s=step(i==0?0.95:0.985,h)*smoothstep(i==0?0.16:0.1,0.0,length(fr.xz))*tw;
+  s*=pow(max(dot(n,Hh),0.0),2.0)*(1.0-smoothstep(i==0?30.0:90.0,i==0?120.0:320.0,dist))*step(0.55,n.y);
+  spark+=s;scol+=mix(vec3(1.0,0.82,0.5),mix(vec3(0.55,0.85,1.0),vec3(0.9,0.6,1.0),fract(h*31.0)),fract(h*17.0))*s;}
+ col+=scol*(POSTHDR);
+ float graze=pow(1.0-max(dot(n,V),0.0),4.0);col+=vec3(0.35,0.25,0.55)*graze*0.12*clamp(n.y,0.0,1.0)+vec3(0.6,0.45,0.2)*pow(max(dot(n,Hh),0.0),12.0)*0.12;
  col=mix(col,uFog*vec3(0.92,0.96,1.05),(1.0-exp(-dist*0.0016))*0.35);
  col=fogIt(col,dist);gl_FragColor=vec4(outGamma(col),1.0);}`;
 
@@ -460,7 +473,7 @@ void main(){
 }`;
 const FR_FS=`
 precision mediump float;varying float vT;varying float vShade;
-void main(){vec3 wool=vec3(0.86,0.72,0.48);vec3 c=mix(wool,vec3(0.62,0.48,0.3),vT)*vShade;gl_FragColor=vec4(c,1.0);}`;
+void main(){vec3 wool=vec3(0.72,0.5,0.22);vec3 c=mix(wool,vec3(0.62,0.48,0.3),vT)*vShade;gl_FragColor=vec4(c,1.0);}`;
 const FRINGE=[];for(let i=0;i<150;i++)FRINGE.push({side:0,s:-.99+(i+.5)/150*1.98,u:1});
 const FSEG=5,FW=.007,FLEN=.12;
 const frMesh=new pc.Mesh(device);const FRP=new Float32Array(FRINGE.length*(FSEG+1)*2*3);let frMat=null;
@@ -507,7 +520,7 @@ function makeHand(S,hue){ // S: -1 left hand (fire), +1 right hand (mana)
  [.4,.3].forEach((L,q)=>{const j=new pc.Entity();if(q)j.setLocalPosition(0,0,-.4);tp.addChild(j);add(j,'capsule',skinMat,[0,0,-L/2],[.25-q*.03,L/2+.11,.24-q*.03],[90,0,0]);thumb.push(j);tp=j});
  // the energy orb resting above the palm
  const orb=new pc.Entity();orb.setLocalPosition(0,1.15,-.35);hand.addChild(orb);
- const col=hue==='fire'?new pc.Color(1,.5,.12):new pc.Color(.12,.42,1);const core=hue==='fire'?new pc.Color(1,.95,.6):new pc.Color(.45,.8,1);
+ const col=hue==='fire'?new pc.Color(1,.36,.02):new pc.Color(.12,.42,1);const core=hue==='fire'?new pc.Color(1,.95,.6):new pc.Color(.45,.8,1);
  const shell=add(orb,'sphere',orbMat(col,1.05,energyT),[0,0,0],[1.45,1.45,1.45]);const inner=add(orb,'sphere',orbMat(core,.45),[0,0,0],[.6,.6,.6]);
  const gm=glowM[hue]||(glowM[hue]=texMat(ART.glow(hue==='fire'?'#ff8a1f':'#3d8bff'),'add'));
  const halo=new pc.Entity();halo.addComponent('render',{meshInstances:[new pc.MeshInstance(quad,gm)],castShadows:false});halo.setLocalScale(2.9,2.9,1);orb.addChild(halo);
@@ -695,6 +708,15 @@ function plantTrees(){for(const t of TREES)t.s.kill();TREES.length=0;const R=mul
 function burnTrees(x,z,r){for(const t of TREES)if(!t.gone&&!t.burnt&&Math.abs(t.x-x)<r&&Math.abs(t.z-z)<r&&Math.hypot(t.x-x,t.z-z)<r){t.burnt=1;t.s.m=M.tree('burnt');fx('boom',t.x,t.y,t.z,t.h,.5)}}
 function makeClouds(){const R=mulberry(12);for(let i=0;i<(TOUCH?24:44);i++){const w=110+R()*170;const c={x:(R()*2-1)*(HALF+200),z:(R()*2-1)*(HALF+200),y:130+R()*90,s:new Spr(M.cloud(i%4),w,w*.5,FAR*1.1)};c.s.at(c.x,c.y,c.z);CLOUDS.push(c)}}
 function updClouds(dt){for(const c of CLOUDS){c.x+=dt*4;c.z+=dt*1.5;if(c.x>HALF+200)c.x=-HALF-200;if(c.z>HALF+200)c.z=-HALF-200;c.s.at(c.x,c.y,c.z)}}
+
+/* ============ magic sparks ============ */
+const MOTES=[],TRAIL=[];const MOTE_COLS=['#ffd27a','#8fe4ff','#d9a2ff','#fff2c2'];
+function makeMotes(){for(let i=0;i<(TOUCH?45:90);i++){const s=new Spr(M.glow(pick(MOTE_COLS)),.5,.5,200);MOTES.push({s,x:0,y:-999,z:0,ph:rnd()*TAU,sp:.5+rnd()})}}
+function updMotes(dt){const c=cam.getPosition(),t=FLOW.t;
+ for(const m of MOTES){const dx=m.x-c.x,dy=m.y-c.y,dz=m.z-c.z;if(dx*dx+dy*dy+dz*dz>40*40){const a=rnd()*TAU,r=6+rnd()*32;m.x=c.x+Math.cos(a)*r;m.z=c.z+Math.sin(a)*r;m.y=c.y+rr(-14,10)}
+  m.y+=dt*.8*m.sp;m.x+=Math.sin(t*.7+m.ph)*dt*1.2;m.z+=Math.cos(t*.6+m.ph)*dt*1.2;const k=(.35+.65*Math.max(0,Math.sin(t*2.3*m.sp+m.ph)))*.55;m.s.e.setLocalScale(k,k,1);m.s.at(m.x,m.y,m.z)}
+ if(started&&!ME.dead){const f=cam.forward,r=cam.right,emit=ME.speed>12?2:1;for(let i=0;i<emit;i++){const sd=rnd()<.5?-1:1;const p={x:c.x+r.x*sd*rr(1.2,2.4)+f.x*rr(.2,1.2),y:c.y-.5+rr(-.2,.1),z:c.z+r.z*sd*rr(1.2,2.4)+f.z*rr(.2,1.2),vx:-f.x*ME.speed*.15+rr(-.5,.5),vy:-rr(.5,2),vz:-f.z*ME.speed*.15+rr(-.5,.5),life:1,s:new Spr(M.glow(pick(MOTE_COLS)),.35,.35,120)};TRAIL.push(p)}}
+ for(let i=TRAIL.length-1;i>=0;i--){const p=TRAIL[i];p.life-=dt*.9;if(p.life<=0){p.s.kill();TRAIL.splice(i,1);continue}p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;const k=.4*p.life;p.s.e.setLocalScale(k,k,1);p.s.at(p.x,p.y,p.z)}}
 
 /* ============ projectiles ============ */
 function launch(kind,x,y,z,vx,vy,vz,by,dmg,fromNet){const o=OWN.get(by);const s=new Spr(kind==='pos'?M.glow(o?o.color:'#9fd0ff'):M.fire(),kind==='pos'?2.4:2.8,kind==='pos'?2.4:2.8);s.at(x,y,z);
@@ -894,7 +916,7 @@ app.on('update',dt=>{if(!ready)return;dt=Math.min(dt,.05);
  updShaders();
  const cp=cam.getPosition();sky.setPosition(cp.x,cp.y,cp.z);
  for(const f of FLAGS)f.e.setLocalEulerAngles(90,Math.sin(FLOW.t*3+f.ph)*12,Math.sin(FLOW.t*5+f.ph)*6);
- if(palmsDirty&&palmMat)buildPalms();
+ if(palmsDirty&&palmMat)buildPalms();updMotes(dt);
  updCarpet(dt);updFringe();updHands(dt);flushDirty();faceSprites();
  if(started){updHud(dt);drawMap(dt);netTick(dt);
   upT-=dt;if(upT<=0){upT=3;if(NET.mode!=='online'){const neutral=MANA.filter(m=>!m.owner).length;if(MANA.length<220&&neutral<150){for(let t=0;t<10;t++){const x=rr(-600,600),z=rr(-600,600);if(heightAt(x,z)>1.5){spill(x,z,rr(40,90),null,14);break}}}for(const c of CASTLES)c.hp=Math.min(c.maxHp,c.hp+c.level*2)}}}});
@@ -905,8 +927,8 @@ async function boot(){const nm=lsGet('mc_name');if(nm){ME.name=MEO.name=nm}$('nm
  await step('Создаём пустыню…',()=>genWorld());
  $('prog').textContent='Подключаемся к общему миру…';const online=await connectNet();
  await step('Рисуем песок, скалы и дороги…',()=>buildMacro());
- await step('Строим ландшафт…',()=>{makeTerrain();makeWater();makeSky();makeCastleMats();makeCarpet();makeFringe();makeHands();for(const k of CASTLES)k.build()});
- await step('Сажаем пальмы и пускаем облака…',()=>{plantTrees();makePalms();makeClouds();for(const k of CASTLES)k.clearTrees()});
+ await step('Строим ландшафт…',()=>{makeTerrain();makeWater();makeSky();makeCastleMats();makeCarpet();makeFringe();makeHands();makePost();for(const k of CASTLES)k.build()});
+ await step('Сажаем пальмы и пускаем облака…',()=>{plantTrees();makePalms();makeClouds();makeMotes();for(const k of CASTLES)k.clearTrees()});
  if(!online){NET.mode='offline';const R=mulberry(500);for(let c=0;c<40;c++){const x=(R()*2-1)*600,z=(R()*2-1)*600;if(heightAt(x,z)>1.5)spill(x,z,50+R()*40,null,16)}}
  if(!ME._restored){const c=MEO.castle;if(c)ME.pos.set(c.x+c.R+12,c.y+30,c.z);else spawnPoint()}
  refreshBar();ready=true;updOnline();const go=$('go');go.disabled=false;go.textContent='Взлететь';
