@@ -83,6 +83,7 @@ label.nm{display:flex;gap:10px;align-items:center;justify-content:center;margin:
 #log div{animation:fade 6s forwards}
 @keyframes fade{0%,70%{opacity:1}100%{opacity:0}}
 #flash{inset:0;opacity:0}
+#veil{inset:0;opacity:0;background:radial-gradient(ellipse at 50% 45%,rgba(240,244,250,.25),rgba(236,240,248,.9));transition:opacity .2s}
 #dead{inset:0;display:none;place-items:center;background:rgba(80,0,10,.45);font:900 clamp(30px,6vw,56px) 'Cinzel Decorative',serif;color:#ffd0c0;text-shadow:0 3px 10px #000;text-align:center}
 #dead small{display:block;font:16px Philosopher,serif;margin-top:6px}
 #hint{left:50%;top:60%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:6px 12px;border-radius:10px;font-size:14px;white-space:nowrap}
@@ -129,6 +130,7 @@ body.touch #online{display:none}
  <div id="flight"></div>
  <div id="log" aria-live="polite"></div>
  <div id="flash"></div>
+ <div id="veil"></div>
  <div id="hint">Клик по экрану — захват мыши · Esc — отпустить</div>
  <div id="sptip"></div>
  <div id="bar" role="toolbar" aria-label="Заклинания"></div>
@@ -162,7 +164,7 @@ const app=new pc.Application(canvas,{graphicsDeviceOptions:{antialias:false,alph
 const device=app.graphicsDevice;device.maxPixelRatio=TOUCH?.8:.5;
 app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);app.setCanvasResolution(pc.RESOLUTION_AUTO);
 addEventListener('resize',()=>{app.resizeCanvas();layoutCam()});
-const FAR=TOUCH?560:820;
+const FAR=TOUCH?1100:1640;
 const HORIZON=new pc.Color(.93,.84,.68);
 app.scene.ambientLight=new pc.Color(.56,.52,.5);
 app.scene.fog.type=pc.FOG_LINEAR;app.scene.fog.start=FAR*.35;app.scene.fog.end=FAR*.97;app.scene.fog.color=HORIZON;
@@ -275,6 +277,7 @@ function makeSky(){const m=shMat('mcSky',SKY_VS,SKY_FS,{aPosition:pc.SEMANTIC_PO
 const lin=c=>[c[0]**2.2,c[1]**2.2,c[2]**2.2];
 const SH={sun:lin([1,.93,.8]).map(v=>v*1.35),sky:lin([.62,.72,.9]).map(v=>v*.62),ground:lin([.85,.7,.5]).map(v=>v*.42),fog:lin([.93,.84,.68]),fs:FAR*.35,fe:FAR*.97};
 const COMMON_FS=`
+uniform float uCloud;
 #define POSTHDR (uGam>0.5?3.0:12.0)
 
 uniform vec3 uSunDir;uniform vec3 uSunCol;uniform vec3 uSky;uniform vec3 uGround;uniform vec3 uFog;uniform vec3 uCam;uniform float uFogS;uniform float uFogE;uniform float uTime;
@@ -622,7 +625,7 @@ void main(){vDir=aPosition;gl_Position=matrix_viewProjection*matrix_model*vec4(a
 const SKY_FS=`varying vec3 vDir;uniform vec3 uZen;uniform vec3 uHor;
 void main(){vec3 d=normalize(vDir);vec3 L=normalize(uSunDir);float y=d.y;
  vec3 col=mix(uHor,uZen,pow(clamp(y,0.0,1.0),0.55));if(y<0.0)col=uFog;
- col=mix(col,uFog,exp(-max(y,0.0)*14.0)*0.8);
+ col=mix(col,uFog,exp(-max(y,0.0)*14.0)*0.8);col=mix(col,uFog,uCloud*0.92);
  float s=max(dot(d,L),0.0);col+=vec3(1.0,0.92,0.75)*(pow(s,1200.0)*30.0+pow(s,90.0)*0.6+pow(s,6.0)*0.18);
  float veil=sin(d.x*9.0+uTime*0.15+sin(d.z*6.0+uTime*0.1)*2.0)*sin(d.z*7.0-uTime*0.12);
  col+=vec3(0.45,0.55,1.0)*smoothstep(0.75,1.0,veil)*smoothstep(0.35,0.8,y)*0.06;
@@ -702,12 +705,44 @@ class Balloon{
 
 /* ============ trees and clouds ============ */
 function plantTrees(){for(const t of TREES)t.s.kill();TREES.length=0;const R=mulberry(77);
- const add=(x,z,k,h)=>{const g=heightAt(x,z);if(g<1.3)return;const w=k.startsWith('palm')?h*.8:k==='acacia'?h*1.15:h*1.35;const t={x,z,h,kind:k,s:new Spr(M.tree(k),w,h,TOUCH?380:560)};t.y=g+h/2-.3;t.s.at(x,t.y,z);TREES.push(t)};
+ const add=(x,z,k,h)=>{const g=heightAt(x,z);if(g<1.3)return;const w=k.startsWith('palm')?h*.8:k==='acacia'?h*1.15:h*1.35;const t={x,z,h,kind:k,s:new Spr(M.tree(k),w,h,TOUCH?760:1120)};t.y=g+h/2-.3;t.s.at(x,t.y,z);TREES.push(t)};
  for(let i=0;i<(TOUCH?160:320);i++){const x=(R()*2-1)*(HALF-40),z=(R()*2-1)*(HALF-40);const g=heightAt(x,z);if(g<2.5)continue;const sl=Math.abs(heightAt(x+4,z)-heightAt(x-4,z))+Math.abs(heightAt(x,z+4)-heightAt(x,z-4));if(sl>4)continue;
   const k=R();add(x,z,k<.25?'acacia':'shrub',k<.25?10+R()*4:3+R()*2)}}
 function burnTrees(x,z,r){for(const t of TREES)if(!t.gone&&!t.burnt&&Math.abs(t.x-x)<r&&Math.abs(t.z-z)<r&&Math.hypot(t.x-x,t.z-z)<r){t.burnt=1;t.s.m=M.tree('burnt');fx('boom',t.x,t.y,t.z,t.h,.5)}}
 function makeClouds(){const R=mulberry(12);for(let i=0;i<(TOUCH?24:44);i++){const w=110+R()*170;const c={x:(R()*2-1)*(HALF+200),z:(R()*2-1)*(HALF+200),y:130+R()*90,s:new Spr(M.cloud(i%4),w,w*.5,FAR*1.1)};c.s.at(c.x,c.y,c.z);CLOUDS.push(c)}}
 function updClouds(dt){for(const c of CLOUDS){c.x+=dt*4;c.z+=dt*1.5;if(c.x>HALF+200)c.x=-HALF-200;if(c.z>HALF+200)c.z=-HALF-200;c.s.at(c.x,c.y,c.z)}}
+
+/* ============ low volumetric-looking clouds you can fly into ============ */
+function cloudNoiseTex(){const N=128,G2=8,rnd2=mulberry(55);const grid=o=>{const n=G2*o,a=new Float32Array(n*n);for(let i=0;i<a.length;i++)a[i]=rnd2();return{n,a}};const layers=[1,2,4,8].map(grid);
+ const samp=(L,x,y)=>{const fx=x*L.n/N,fy=y*L.n/N,i=Math.floor(fx),j=Math.floor(fy),tx=fx-i,ty=fy-j,sx=tx*tx*(3-2*tx),sy=ty*ty*(3-2*ty),g=(a,b)=>L.a[((b%L.n+L.n)%L.n)*L.n+((a%L.n+L.n)%L.n)];return lerp(lerp(g(i,j),g(i+1,j),sx),lerp(g(i,j+1),g(i+1,j+1),sx),sy)};
+ return pixels(N,N,(i,j)=>{let v=0,amp=.55;for(const L of layers){v+=samp(L,i,j)*amp;amp*=.5}v=clamp((v-.25)*1.6,0,1)*255;return[v,v,v]})[0]}
+const PUFF_VS=`attribute vec3 aPosition;attribute vec2 aUv0;uniform mat4 matrix_model;uniform mat4 matrix_viewProjection;uniform vec3 uCamR;uniform vec3 uCamU;
+varying vec2 vUv;varying vec3 vPos;varying vec3 vCtr;varying float vSize;
+void main(){vec3 c=matrix_model[3].xyz;float s=length(matrix_model[0].xyz);vec3 wp=c+(aPosition.x*uCamR+aPosition.y*uCamU)*s;vUv=aUv0;vPos=wp;vCtr=c;vSize=s;gl_Position=matrix_viewProjection*vec4(wp,1.0);}`;
+const PUFF_FS=`uniform sampler2D uNoise;uniform float uSeedK;varying vec2 vUv;varying vec3 vPos;varying vec3 vCtr;varying float vSize;
+void main(){vec2 q=vUv-0.5;float r=length(q)*2.0;if(r>1.0)discard;
+ float seed=fract(sin(dot(vCtr.xz,vec2(12.9,78.2)))*437.5);
+ float n=texture2D(uNoise,vUv*0.8+vec2(seed,seed*1.7)+vec2(uTime*0.006,uTime*0.004)).r;float n2=texture2D(uNoise,vUv*1.9-vec2(uTime*0.01,seed)).r;
+ float dens=smoothstep(1.0,0.25,r+(0.5-n)*0.55+(0.5-n2)*0.25);
+ float dist=length(uCam-vPos);float dc=length(uCam-vCtr);
+ float nearFade=smoothstep(vSize*0.08,vSize*0.6,dc)*smoothstep(4.0,30.0,dist);
+ vec3 L=normalize(uSunDir);float up=clamp(0.5-q.y*1.2,0.0,1.0);
+ vec3 lit=mix(vec3(0.62,0.66,0.78),vec3(1.05,1.02,0.97),up*0.7+0.3*n)*(uSunCol*0.55+uSky*1.2);
+ lit+=vec3(1.0,0.9,0.7)*pow(max(dot(normalize(vPos-uCam),L),0.0),6.0)*(1.0-dens)*0.8;
+ float a=dens*0.62*nearFade;a*=1.0-smoothstep(uFogS,uFogE*1.05,dist);
+ if(a<0.01)discard;gl_FragColor=vec4(outGamma(lit),a);}`;
+const LOWC=[];let puffMat=null,cloudK=0;
+function makeLowClouds(){puffMat=shMat('mcPuff',PUFF_VS,PUFF_FS,{aPosition:pc.SEMANTIC_POSITION,aUv0:pc.SEMANTIC_TEXCOORD0},'nodepth');puffMat.setParameter('uNoise',tex(cloudNoiseTex(),{repeat:true,linear:true}));
+ const R=mulberry(808);for(let i=0;i<(TOUCH?7:12);i++){const c={x:(R()*2-1)*650,z:(R()*2-1)*650,y:70+R()*55,r:60+R()*50,p:[]};
+  for(let k=0;k<(TOUCH?7:12);k++){const a=R()*TAU,d=Math.sqrt(R())*c.r*.75;const e=new pc.Entity();const mi=new pc.MeshInstance(quad,puffMat);mi.cull=false;e.addComponent('render',{meshInstances:[mi],castShadows:false});
+   const s=c.r*(.55+R()*.5);e.setLocalPosition(c.x+Math.cos(a)*d,c.y+(R()-.5)*c.r*.35,c.z+Math.sin(a)*d);e.setLocalScale(s,s,s);root.addChild(e);c.p.push(e)}LOWC.push(c)}}
+function updLowClouds(dt){if(!puffMat)return;const r=cam.right,u=cam.up,c=cam.getPosition();puffMat.setParameter('uCamR',[r.x,r.y,r.z]);puffMat.setParameter('uCamU',[u.x,u.y,u.z]);
+ let k=0;for(const cl of LOWC){let dx0=dt*3;if(cl.x+dx0>HALF+300)dx0-=2*(HALF+300);cl.x+=dx0;for(const e of cl.p){const p=e.getLocalPosition();e.setLocalPosition(p.x+dx0,p.y,p.z)}
+  const dx=(c.x-cl.x)/cl.r,dy=(c.y-cl.y)/(cl.r*.45),dz=(c.z-cl.z)/cl.r;const d=Math.sqrt(dx*dx+dy*dy+dz*dz);k=Math.max(k,smooth((1.05-d)/.5))}
+ cloudK=lerp(cloudK,k,Math.min(1,dt*2.5));
+ const fs=lerp(FAR*.35,0,cloudK),fe=lerp(FAR*.97,55,cloudK);SH.fs=fs;SH.fe=fe;app.scene.fog.start=fs;app.scene.fog.end=fe;
+ const fc=lin([lerp(.93,.92,cloudK),lerp(.84,.93,cloudK),lerp(.68,.97,cloudK)]);SH.fog=fc;app.scene.fog.color=new pc.Color(lerp(.93,.92,cloudK),lerp(.84,.93,cloudK),lerp(.68,.97,cloudK));
+ for(const m of SHADED)m.setParameter('uCloud',cloudK);$('veil').style.opacity=cloudK*.55}
 
 /* ============ magic sparks ============ */
 const MOTES=[],TRAIL=[];const MOTE_COLS=['#ffd27a','#8fe4ff','#d9a2ff','#fff2c2'];
@@ -916,7 +951,7 @@ app.on('update',dt=>{if(!ready)return;dt=Math.min(dt,.05);
  updShaders();
  const cp=cam.getPosition();sky.setPosition(cp.x,cp.y,cp.z);
  for(const f of FLAGS)f.e.setLocalEulerAngles(90,Math.sin(FLOW.t*3+f.ph)*12,Math.sin(FLOW.t*5+f.ph)*6);
- if(palmsDirty&&palmMat)buildPalms();updMotes(dt);
+ if(palmsDirty&&palmMat)buildPalms();updMotes(dt);updLowClouds(dt);
  updCarpet(dt);updFringe();updHands(dt);flushDirty();faceSprites();
  if(started){updHud(dt);drawMap(dt);netTick(dt);
   upT-=dt;if(upT<=0){upT=3;if(NET.mode!=='online'){const neutral=MANA.filter(m=>!m.owner).length;if(MANA.length<220&&neutral<150){for(let t=0;t<10;t++){const x=rr(-600,600),z=rr(-600,600);if(heightAt(x,z)>1.5){spill(x,z,rr(40,90),null,14);break}}}for(const c of CASTLES)c.hp=Math.min(c.maxHp,c.hp+c.level*2)}}}});
@@ -928,7 +963,7 @@ async function boot(){const nm=lsGet('mc_name');if(nm){ME.name=MEO.name=nm}$('nm
  $('prog').textContent='Подключаемся к общему миру…';const online=await connectNet();
  await step('Рисуем песок, скалы и дороги…',()=>buildMacro());
  await step('Строим ландшафт…',()=>{makeTerrain();makeWater();makeSky();makeCastleMats();makeCarpet();makeFringe();makeHands();makePost();for(const k of CASTLES)k.build()});
- await step('Сажаем пальмы и пускаем облака…',()=>{plantTrees();makePalms();makeClouds();makeMotes();for(const k of CASTLES)k.clearTrees()});
+ await step('Сажаем пальмы и пускаем облака…',()=>{plantTrees();makePalms();makeClouds();makeLowClouds();makeMotes();for(const k of CASTLES)k.clearTrees()});
  if(!online){NET.mode='offline';const R=mulberry(500);for(let c=0;c<40;c++){const x=(R()*2-1)*600,z=(R()*2-1)*600;if(heightAt(x,z)>1.5)spill(x,z,50+R()*40,null,16)}}
  if(!ME._restored){const c=MEO.castle;if(c)ME.pos.set(c.x+c.R+12,c.y+30,c.z);else spawnPoint()}
  refreshBar();ready=true;updOnline();const go=$('go');go.disabled=false;go.textContent='Взлететь';
