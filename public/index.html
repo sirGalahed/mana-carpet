@@ -419,7 +419,7 @@ const M={mana:c=>mat('mana'+c,()=>ART.mana(c)),wiz:c=>mat('wiz'+c,()=>ART.wizard
  tree:k=>MATS['tree'+k]||(MATS['tree'+k]=(()=>{const m=shMat('mcTree',TREE_VS,TREE_FS,{aPosition:pc.SEMANTIC_POSITION,aUv0:pc.SEMANTIC_TEXCOORD0});m.setParameter('uTex',tex(k.startsWith('palm')?ART.palm(+k.slice(4)):ART[k]()));return m})()),cloud:v=>mat('cloud'+v,()=>ART.cloud(v),'blend')};
 
 /* ============ flexible carpet ============ */
-const CNX=18,CNZ=10,CW_=5.2,CL_=1.7;
+const CNX=16,CNZ=10,CW_=3.9,CL_=1.75;
 function carpetTex(){const[c,x]=cv(256,384);const C={red:'#a3122a',dred:'#6e0c1c',navy:'#1b2f78',blue:'#2f5fb5',cream:'#efe0b8',gold:'#e2a93a',teal:'#1f8a86',green:'#3d7a3a',black:'#1a1220'};
  x.fillStyle=C.navy;x.fillRect(0,0,256,384);
  const band=(m,cl)=>{x.fillStyle=cl;x.fillRect(m,m,256-2*m,384-2*m)};
@@ -445,12 +445,12 @@ const carpet=new pc.Entity('carpet');
 function makeCarpet(){const t=tex(carpetTex());const m=new pc.StandardMaterial();m.diffuseMap=t;m.cull=pc.CULLFACE_NONE;m.gloss=.25;m.specular=new pc.Color(.06,.05,.04);m.update();
  carpet.addComponent('render',{meshInstances:[new pc.MeshInstance(carpetMesh,m)],castShadows:false});cam.addChild(carpet)}
 const FLOW={t:0,lift:0,twist:0,speed:0};const TASSELS=[];
-function updCarpet(dt){FLOW.t+=dt;const t=FLOW.t,f=clamp(FLOW.speed/55,.25,1.8),lift=FLOW.lift,tw=FLOW.twist;const baseY=innerWidth/innerHeight<1?-.5:-.36;
+function updCarpet(dt){FLOW.t+=dt;const t=FLOW.t,f=clamp(FLOW.speed/55,.25,1.8),lift=FLOW.lift,tw=FLOW.twist;const baseY=innerWidth/innerHeight<1?-1.25:-.98;
  for(let j=0;j<CNZ;j++){const u=j/(CNZ-1);for(let i=0;i<CNX;i++){const s=i/(CNX-1)*2-1,k=(j*CNX+i)*3;
-  const wave=.035*f*Math.sin(u*7-t*7.5*(.6+f*.4)+s*2.8)*u+.018*f*Math.sin(s*8+t*11+u*4)*(.3+u)+.015*f*Math.sin(s*3-t*5)*Math.abs(s);
+  const wave=.06*f*Math.sin(u*8-t*7.5*(.6+f*.4)+s*2.4)*u+.03*f*Math.sin(s*7+t*11+u*4)*(.3+u)+.02*f*Math.sin(s*3-t*5)*Math.abs(s);
   const edge=Math.abs(s)>.75?.05*f*Math.sin(t*15+u*12+s*3)*(Math.abs(s)-.75)*4*u:0;
-  const y=baseY+wave+edge*.6+lift*.12*u*u+tw*.14*s*(.4+u)-.07*s*s;
-  CP[k]=s*CW_/2*(1-.04*u*Math.abs(lift));CP[k+1]=y;CP[k+2]=.3-u*CL_}}
+  const y=baseY+wave+edge+lift*.22*u*u+tw*.25*s*(.4+u)-.09*s*s;
+  CP[k]=s*CW_/2*(1-.04*u*Math.abs(lift));CP[k+1]=y;CP[k+2]=-.35-u*CL_}}
  for(let j=0;j<CNZ;j++)for(let i=0;i<CNX;i++){const k=(j*CNX+i)*3,a=(j*CNX+Math.min(i+1,CNX-1))*3,b=(j*CNX+Math.max(i-1,0))*3,c=(Math.min(j+1,CNZ-1)*CNX+i)*3,d=(Math.max(j-1,0)*CNX+i)*3;
   const ux=CP[a]-CP[b],uy=CP[a+1]-CP[b+1],uz=CP[a+2]-CP[b+2],vx=CP[c]-CP[d],vy=CP[c+1]-CP[d+1],vz=CP[c+2]-CP[d+2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;if(ny<0){nx=-nx;ny=-ny;nz=-nz}const L=Math.hypot(nx,ny,nz)||1;CN[k]=nx/L;CN[k+1]=ny/L;CN[k+2]=nz/L}
  carpetMesh.setPositions(CP);carpetMesh.setNormals(CN);carpetMesh.update(pc.PRIMITIVE_TRIANGLES)}
@@ -465,17 +465,17 @@ void main(){
  vec3 p=aPosition+aNormal*t;
  float w=sin(uTime*(8.0+uFlow*7.0)+ph*7.3-t*5.0);
  float w2=sin(uTime*(12.0+uFlow*5.0)+ph*3.1+t*3.0);
- p.x+=(w*0.03*uFlow+w2*0.006)*t*t;
- p.y+=(w2*0.025*uFlow+uFlow*0.04)*t*t;
- p.z+=uFlow*0.05*t*t;
+ p.x+=(w*0.06*uFlow+w2*0.012)*t*t;
+ p.y+=(w2*0.05*uFlow+uFlow*0.08)*t*t;
+ p.z+=uFlow*0.09*t*t;
  vT=t;vShade=0.78+0.22*w;
  gl_Position=matrix_viewProjection*matrix_model*vec4(p,1.0);
 }`;
 const FR_FS=`
 precision mediump float;varying float vT;varying float vShade;
 void main(){vec3 wool=vec3(0.72,0.5,0.22);vec3 c=mix(wool,vec3(0.62,0.48,0.3),vT)*vShade;gl_FragColor=vec4(c,1.0);}`;
-const FRINGE=[];for(let i=0;i<150;i++)FRINGE.push({side:0,s:-.99+(i+.5)/150*1.98,u:1});
-const FSEG=5,FW=.007,FLEN=.12;
+const FRINGE=[];for(let i=0;i<96;i++)FRINGE.push({side:0,s:-.98+(i+.5)/96*1.96,u:1});
+const FSEG=5,FW=.016,FLEN=.22;
 const frMesh=new pc.Mesh(device);const FRP=new Float32Array(FRINGE.length*(FSEG+1)*2*3);let frMat=null;
 {const nrm=[],uv=[],idx=[];FRINGE.forEach((f,q)=>{const d=[(rnd()-.5)*.15,-.5,-1];const L=Math.hypot(...d);const ph=(q*.618)%1;
  for(let r=0;r<=FSEG;r++)for(let e=0;e<2;e++){nrm.push(d[0]/L*FLEN,d[1]/L*FLEN,d[2]/L*FLEN);uv.push(ph,r/FSEG)}
@@ -486,7 +486,7 @@ function carpetPoint(s,u,out){const fi=(s+1)/2*(CNX-1),fj=u*(CNZ-1),i=Math.min(C
 function makeFringe(){frMat=new pc.ShaderMaterial({uniqueName:'mcFringe',vertexGLSL:FR_VS,fragmentGLSL:FR_FS,attributes:{aPosition:pc.SEMANTIC_POSITION,aNormal:pc.SEMANTIC_NORMAL,aUv0:pc.SEMANTIC_TEXCOORD0}});
  frMat.cull=pc.CULLFACE_NONE;frMat.update();
  const tm=new pc.StandardMaterial();tm.diffuse=new pc.Color(.78,.12,.12);tm.gloss=.3;tm.update();const gm2=new pc.StandardMaterial();gm2.diffuse=new pc.Color(.9,.68,.2);gm2.gloss=.6;gm2.specular=new pc.Color(.4,.35,.2);gm2.update();
- for(const sv of[-1,1]){const e=new pc.Entity();cam.addChild(e);const k=new pc.Entity();k.addComponent('render',{type:'sphere',material:gm2,castShadows:false});k.setLocalScale(.04,.04,.04);e.addChild(k);const c2=new pc.Entity();c2.addComponent('render',{type:'cone',material:tm,castShadows:false});c2.setLocalScale(.06,.13,.06);c2.setLocalPosition(0,-.075,0);c2.setLocalEulerAngles(180,0,0);e.addChild(c2);TASSELS.push({e,s:sv*.99})}
+ for(const sv of[-1,1]){const e=new pc.Entity();cam.addChild(e);const k=new pc.Entity();k.addComponent('render',{type:'sphere',material:gm2,castShadows:false});k.setLocalScale(.07,.07,.07);e.addChild(k);const c2=new pc.Entity();c2.addComponent('render',{type:'cone',material:tm,castShadows:false});c2.setLocalScale(.11,.22,.11);c2.setLocalPosition(0,-.13,0);c2.setLocalEulerAngles(180,0,0);e.addChild(c2);TASSELS.push({e,s:sv*.99})}
  const mi=new pc.MeshInstance(frMesh,frMat);mi.cull=false;const e=new pc.Entity('fringe');e.addComponent('render',{meshInstances:[mi],castShadows:false});cam.addChild(e)}
 const _rp=[0,0,0];
 function updFringe(){if(!frMat)return;for(const t of TASSELS){carpetPoint(t.s,1,_rp);const f=clamp(FLOW.speed/45,.3,2.2);t.e.setLocalPosition(_rp[0],_rp[1]-.05,_rp[2]-.04);t.e.setLocalEulerAngles(-60+Math.sin(FLOW.t*9+t.s*3)*12*f,0,Math.sin(FLOW.t*7+t.s)*10*f)}let o=0;for(const f of FRINGE){carpetPoint(f.s,f.u,_rp);const tx=f.side===0?FW:0,tz=f.side===0?0:FW;
@@ -536,7 +536,7 @@ const handOf=hue=>HANDS.find(h=>h.hue===hue);
 function updHands(dt){const t=FLOW.t,cp=cam.getPosition();if(skinMat&&HANDS.length===2){const a=HANDS[0],b=HANDS[1],pa=a.orb.getPosition(),pb=b.orb.getPosition();skinMat.setParameter('uO1',[pa.x,pa.y,pa.z]);skinMat.setParameter('uC1',[1.4*a.charge,.55*a.charge,.12*a.charge]);skinMat.setParameter('uO2',[pb.x,pb.y,pb.z]);skinMat.setParameter('uC2',[.2*b.charge,.6*b.charge,1.5*b.charge])}for(const h of HANDS){const S=h.S;h.kick=Math.max(0,h.kick-dt*4);h.charge=Math.min(1,h.charge+dt*3);
  const b=h.base,f=clamp(FLOW.speed/60,0,1.6);
  h.root.setLocalPosition(b[0]+Math.sin(t*1.3+S)*.006+FLOW.twist*.01,b[1]+Math.sin(t*1.9+S*.7)*.007-FLOW.lift*.012+h.kick*.025,b[2]-h.kick*.06+Math.sin(t*1.1)*.004);
- h.root.setLocalEulerAngles(18+Math.sin(t*1.5+S)*2-h.kick*20,S*22+Math.sin(t*.9)*2,S*-14+Math.sin(t*1.2+S)*3+FLOW.twist*6);
+ h.root.setLocalEulerAngles(18+Math.sin(t*1.5+S)*2-h.kick*20,S*52+Math.sin(t*.9)*2,S*-14+Math.sin(t*1.2+S)*3+FLOW.twist*6);
  h.fingers.forEach((fg,n)=>fg.segs.forEach((sg,q)=>{const curl=[26,32,24][q]+Math.sin(t*2.3+n*.8+S*1.7+q*.4)*7-h.kick*30;sg.j.setLocalEulerAngles(curl,0,0)}));
  h.thumb.forEach((j,q)=>{if(q)j.setLocalEulerAngles(14+Math.sin(t*2+S)*6-h.kick*15,0,0)});
  const pulse=(1+Math.sin(t*6+S)*.06+Math.sin(t*13.7)*.03)*(.25+.75*h.charge);h.orb.setLocalScale(pulse,pulse,pulse);
