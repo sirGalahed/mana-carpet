@@ -6,6 +6,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const W = require('./public/world.js');
+W.setTileCap(48);
 
 const PORT = +process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -23,9 +24,9 @@ const newId = p => p + (S.next++).toString(36);
 
 function freshWorld() {
   W.genWorld();
-  S = { ver: W.WORLD_VER, next: 1, created: Date.now(), castles: {}, players: {}, mana: {}, urns: {}, bossDead: {}, stats: { spells: 0 } };
+  S = { ver: W.WORLD_VER, next: 1, created: Date.now(), castles: {}, players: {}, mana: {}, urns: {}, bossDead: {}, ruins: {}, stats: { spells: 0 } };
   const r = W.mulberry(7);
-  for (let c = 0; c < 160; c++) { const x = (r() * 2 - 1) * W.HALF * .8, z = (r() * 2 - 1) * W.HALF * .8; if (W.heightAt(x, z) > 1.5) spill(x, z, 50 + r() * 40, null, 16); }
+  for (let c = 0; c < 40; c++) { const a = r() * 6.28, d = 80 + r() * 1500, x = Math.cos(a) * d, z = Math.sin(a) * d; if (W.heightAt(x, z) > 1.5) spill(x, z, 50 + r() * 40, null, 16); }
   dirty = true;
 }
 function spill(x, z, total, owner, spread) {
@@ -33,15 +34,16 @@ function spill(x, z, total, owner, spread) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * 6.28, r = Math.random() * (spread || 14), px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
     if (Math.abs(px) > W.HALF - 15 || Math.abs(pz) > W.HALF - 15 || W.heightAt(px, pz) < -6) continue;
-    if (Object.keys(S.mana).length > 1000) break;
+    if (manaCount() > 4000) break;
     const m = { id: newId('m'), x: +px.toFixed(1), z: +pz.toFixed(1), v: +v.toFixed(1), o: owner || null };
     S.mana[m.id] = m; out.push(m);
   }
   if (out.length) { dirty = true; broadcast({ t: 'ma', l: out }); }
   return out;
 }
+let _mc = 0, _mcT = 0; function manaCount() { const now = Date.now(); if (now - _mcT > 1000) { _mc = Object.keys(S.mana).length; _mcT = now; } return _mc; }
 function snapshot() {
-  return { terrain: W.encode(), castles: Object.values(S.castles), mana: Object.values(S.mana), urns: Object.values(S.urns), bossDead: S.bossDead, players: publicPlayers() };
+  return { terrain: W.encode(), castles: Object.values(S.castles), mana: Object.values(S.mana), urns: Object.values(S.urns), bossDead: S.bossDead, ruins: Object.keys(S.ruins || {}), players: publicPlayers() };
 }
 function publicPlayers() { const o = {}; for (const p of Object.values(S.players)) o[p.id] = { id: p.id, n: p.name, c: p.color }; return o; }
 
@@ -60,7 +62,8 @@ async function initDb() {
 function pack() { return zlib.gzipSync(JSON.stringify({ ...S, terrain: W.encode() })); }
 function unpack(buf) {
   const o = JSON.parse(zlib.gunzipSync(buf).toString());
-  W.genWorld(); W.decode(o.terrain); delete o.terrain; S = o;
+  if (!o.terrain || o.terrain.v !== W.WORLD_VER) { S = o; S.ver = -1; } else { W.decode(o.terrain); delete o.terrain; S = o; }
+  S.ruins = S.ruins || {};
   if (S.ver !== W.WORLD_VER) { // the world's shape changed: start a new map, keep who the players are
     const keep = S.players || {}; freshWorld();
     for (const t in keep) S.players[t] = { ...keep[t], acq: [], pos: null };
@@ -101,11 +104,11 @@ const server = http.createServer((req, res) => {
 });
 
 /* ---------------- websocket ---------------- */
-const wss = new WebSocketServer({ server, path: '/ws', perMessageDeflate: true, maxPayload: 64 * 1024 });
+const wss = new WebSocketServer({ server, path: '/ws', perMessageDeflate: { threshold: 1024 }, maxPayload: 64 * 1024 });
 const clients = new Set();
 function send(c, o) { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(o)); }
 function broadcast(o, except) { const s = JSON.stringify(o); for (const c of clients) if (c !== except && c.player && c.ws.readyState === 1) c.ws.send(s); }
-const num = (v, lim = 2000) => { v = +v; return Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0; };
+const num = (v, lim = 25000) => { v = +v; return Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0; };
 const vec = a => Array.isArray(a) ? a.slice(0, 3).map(v => +num(v).toFixed(1)) : null;
 
 wss.on('connection', ws => {
@@ -156,13 +159,6 @@ function handle(c, m) {
       break;
     }
     case 'fb': { const o = vec(m.o), v = vec(m.v); if (o && v) broadcast({ t: 'fb', id: p.id, k: m.k ? 1 : 0, o, v }, c); break; }
-    case 'spell': {
-      if (!W.AREA.includes(m.k)) return; const x = num(m.x, W.HALF), z = num(m.z, W.HALF), s = num(m.s, 2e9) | 0;
-      W.applySpell(m.k, x, z, s); dirty = true; S.stats.spells++;
-      broadcast({ t: 'spell', id: p.id, k: m.k, x, z, s }, c);
-      if (m.k === 'quake' || m.k === 'volcano' || m.k === 'meteor') areaCastleDamage(p, m.k, x, z);
-      break;
-    }
     case 'build': {
       const x = num(m.x, W.HALF - 20), z = num(m.z, W.HALF - 20);
       if (W.heightAt(x, z) < 1.5) return send(c, { t: 'err', m: 'Нельзя строить над водой' });
@@ -188,8 +184,9 @@ function handle(c, m) {
     }
     case 'hitc': {
       const k = S.castles[m.id]; if (!k || k.owner === p.id) return;
-      k.hp -= Math.min(300, Math.max(0, num(m.d, 300))); dirty = true;
-      if (k.hp <= 0) destroyCastle(k, p); else broadcast({ t: 'ch', id: k.id, hp: Math.round(k.hp) });
+      k.hp -= Math.min(300, Math.max(0, num(m.d, 300))); dirty = true; let down = false;
+      while (k.level > 1 && k.hp <= 160 * (k.level - 1)) { spill(k.x + (Math.random() - .5) * 40, k.z + (Math.random() - .5) * 40, W.LEVEL_COST, null, W.castleR(k.level) * .6); k.level--; down = true; }
+      if (k.hp <= 0) destroyCastle(k, p); else if (down) broadcast(castleMsg(k)); else broadcast({ t: 'ch', id: k.id, hp: Math.round(k.hp) });
       break;
     }
     case 'bossk': {
@@ -206,6 +203,12 @@ function handle(c, m) {
       delete S.urns[u.id]; const fresh = !p.acq.includes(u.sp); if (fresh) p.acq.push(u.sp); dirty = true;
       broadcast({ t: 'ur', id: u.id }); send(c, { t: 'acq', acq: p.acq, sp: u.sp, fresh }); break;
     }
+    case 'house': {
+      const id = String(m.id || '').slice(0, 24); if (!/^\d+:\d+$/.test(id) || S.ruins[id]) return;
+      const x = num(m.x), z = num(m.z); if (p.pos && Math.hypot(p.pos[0] - x, p.pos[2] - z) > 700) return;
+      S.ruins[id] = Date.now() + 10 * 60000; dirty = true; broadcast({ t: 'hd', id, x, z });
+      spill(x, z, Math.min(60, Math.max(10, num(m.v, 60))), null, 8); break;
+    }
     case 'name': { const n = String(m.n || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20); if (n) { p.name = n; dirty = true; } break; }
   }
 }
@@ -218,7 +221,7 @@ function areaCastleDamage(p, k, x, z) {
 function destroyCastle(k, by) {
   delete S.castles[k.id]; dirty = true;
   broadcast({ t: 'cr', id: k.id, by: by && by.id, n: by && by.name });
-  spill(k.x, k.z, k.stored * .5, null, W.castleR(k.level) + 12);
+  spill(k.x, k.z, W.LEVEL_COST + k.stored * .5, null, W.castleR(k.level) + 12);
   log('castle destroyed', k.id, 'owner', k.owner, 'by', by && by.id);
 }
 
@@ -229,11 +232,23 @@ setInterval(() => {
   const now = Date.now();
   for (const k in S.bossDead) if (S.bossDead[k] <= now) { delete S.bossDead[k]; dirty = true; broadcast({ t: 'ba', k }); }
   for (const k of Object.values(S.castles)) { const max = 160 * k.level; if (k.hp < max) { k.hp = Math.min(max, k.hp + k.level * 2); if (tick % 5 === 0) broadcast({ t: 'ch', id: k.id, hp: Math.round(k.hp) }); } }
-  if (tick % 3 === 0) {
-    const all = Object.values(S.mana), neutral = all.filter(m => !m.o).length;
-    if (all.length < 900 && neutral < 640) {
-      for (let t = 0; t < 10; t++) { const x = (Math.random() * 2 - 1) * W.HALF * .8, z = (Math.random() * 2 - 1) * W.HALF * .8; if (W.heightAt(x, z) > 1 && Math.abs(x) < W.HALF - 20 && Math.abs(z) < W.HALF - 20) { spill(x, z, 40 + Math.random() * 50, null, 14); break; } }
+  for (const id in S.ruins) if (S.ruins[id] <= now) { delete S.ruins[id]; dirty = true; broadcast({ t: 'hr', id }); }
+  const players = [...clients].filter(c => c.player && c.state && c.state.p).map(c => c.state.p);
+  if (players.length) {
+    const near = (o, R) => players.some(q => Math.abs(q[0] - o.x) < R && Math.abs(q[2] - o.z) < R);
+    // mana balls roll down slopes and gather into bigger balls
+    const L = Object.values(S.mana), res = W.manaStep(L, o => near(o, 2600));
+    if (res.gone.size) { const ids = []; for (const o of res.gone) { delete S.mana[o.id]; ids.push(o.id); } broadcast({ t: 'mr', l: ids }); }
+    if (res.moved.size) { const l = []; for (const o of res.moved) { o.x = +o.x.toFixed(1); o.z = +o.z.toFixed(1); l.push([o.id, o.x, o.z, o.v]); } broadcast({ t: 'mv', l }); }
+    if (res.gone.size || res.moved.size) dirty = true;
+    // fresh neutral mana appears around the players
+    if (tick % 4 === 0) for (const q of players) {
+      let n = 0; for (const o of L) if (!o.o && Math.abs(o.x - q[0]) < 1600 && Math.abs(o.z - q[2]) < 1600) n++;
+      if (n >= 45) continue;
+      for (let t = 0; t < 10; t++) { const a = Math.random() * 6.28, d = 250 + Math.random() * 1250, x = q[0] + Math.cos(a) * d, z = q[2] + Math.sin(a) * d; if (Math.abs(x) < W.HALF * .85 && Math.abs(z) < W.HALF * .85 && W.heightAt(x, z) > 1.5) { spill(x, z, 40 + Math.random() * 50, null, 14); break; } }
     }
+    // keep the world from filling up: forget the neutral mana farthest from everyone
+    if (tick % 30 === 0 && manaCount() > 3500) { const far = L.filter(o => !o.o && !near(o, 4000)).slice(0, 300).map(o => o.id); for (const id of far) delete S.mana[id]; if (far.length) broadcast({ t: 'mr', l: far }); }
   }
 }, 1000);
 setInterval(() => { if (dirty) save(); }, SAVE_EVERY);
