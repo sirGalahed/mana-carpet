@@ -162,7 +162,7 @@ function handle(c, m) {
     case 'build': {
       const x = num(m.x, W.HALF - 20), z = num(m.z, W.HALF - 20);
       if (W.heightAt(x, z) < 1.5) return send(c, { t: 'err', m: 'Нельзя строить над водой' });
-      for (const k of Object.values(S.castles)) if (k.owner !== p.id && Math.hypot(k.x - x, k.z - z) < W.castleR(k.level) + 60) return send(c, { t: 'err', m: 'Слишком близко к чужой крепости' });
+      for (const k of Object.values(S.castles)) if (k.owner !== p.id && Math.max(Math.abs(k.x - x), Math.abs(k.z - z)) < W.CASTLE_GAP) return send(c, { t: 'err', m: 'Слишком близко к другой крепости' });
       const old = castleOf(p); if (old) { delete S.castles[old.id]; broadcast({ t: 'cr', id: old.id, moved: 1 }); }
       const k = { id: newId('c'), owner: p.id, name: p.name, color: p.color, x: +x.toFixed(1), z: +z.toFixed(1), y: +Math.max(W.heightAt(x, z), 1.5).toFixed(2), level: 1, stored: 0, hp: 160 };
       W.flatten(k.x, k.z, k.y, W.castleR(1) + 6); S.castles[k.id] = k; dirty = true;
@@ -182,12 +182,19 @@ function handle(c, m) {
       const now = Date.now(); if (now - c.spillAt < 400) return; c.spillAt = now;
       spill(num(m.x, W.HALF), num(m.z, W.HALF), Math.min(200, Math.max(0, num(m.v, 200))), null, Math.min(30, num(m.r, 30)) || 8); break;
     }
+    case 'crt': { // a fireball chipped the ground
+      const now = Date.now(); p.crT = p.crT || 0; if (now - p.crT < 150) return; p.crT = now;
+      const x = num(m.x), z = num(m.z); W.crater(x, z); dirty = true; broadcast({ t: 'crt', x, z }, c); break;
+    }
+    case 'mhit': { // a monster (simulated by this player) hit a castle; rate-limited per player
+      const k = S.castles[m.id]; if (!k) return; const now = Date.now();
+      p.mhB = Math.min(60, (p.mhB ?? 60) + (now - (p.mhT || now)) / 1000 * 30); p.mhT = now;
+      const d = Math.min(p.mhB, Math.max(0, num(m.d, 60))); if (d <= 0) return; p.mhB -= d;
+      damageCastle(k, d, null); break;
+    }
     case 'hitc': {
       const k = S.castles[m.id]; if (!k || k.owner === p.id) return;
-      k.hp -= Math.min(300, Math.max(0, num(m.d, 300))); dirty = true; let down = false;
-      while (k.level > 1 && k.hp <= 160 * (k.level - 1)) { spill(k.x + (Math.random() - .5) * 40, k.z + (Math.random() - .5) * 40, W.LEVEL_COST, null, W.castleR(k.level) * .6); k.level--; down = true; }
-      if (k.hp <= 0) destroyCastle(k, p); else if (down) broadcast(castleMsg(k)); else broadcast({ t: 'ch', id: k.id, hp: Math.round(k.hp) });
-      break;
+      damageCastle(k, Math.min(300, Math.max(0, num(m.d, 300))), p); break;
     }
     case 'bossk': {
       const B = BOSSES[m.k]; if (!B || (S.bossDead[m.k] && S.bossDead[m.k] > Date.now())) return;
@@ -217,6 +224,11 @@ function areaCastleDamage(p, k, x, z) {
   for (const c of Object.values(S.castles)) if (c.owner !== p.id && Math.hypot(c.x - x, c.z - z) < r + W.castleR(c.level)) {
     c.hp -= d; dirty = true; if (c.hp <= 0) destroyCastle(c, p); else broadcast({ t: 'ch', id: c.id, hp: Math.round(c.hp) });
   }
+}
+function damageCastle(k, d, p) {
+  k.hp -= d; dirty = true; let down = false;
+  while (k.level > 1 && k.hp <= 160 * (k.level - 1)) { spill(k.x + (Math.random() - .5) * 40, k.z + (Math.random() - .5) * 40, W.LEVEL_COST, null, W.castleR(k.level) * .6); k.level--; down = true; }
+  if (k.hp <= 0) destroyCastle(k, p); else if (down) broadcast(castleMsg(k)); else broadcast({ t: 'ch', id: k.id, hp: Math.round(k.hp) });
 }
 function destroyCastle(k, by) {
   delete S.castles[k.id]; dirty = true;

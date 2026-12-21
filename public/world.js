@@ -27,6 +27,7 @@ const CELL = 8, TILE = 160, NT = 32, G = NT * TILE, HALF = G * CELL / 2, VN = G 
 const CASTLE_MAX = 7, RINGS = [42, 72, 102], LEVEL_COST = 40;
 const castleR = level => [12, 47, 47, 77, 77, 107, 107][Math.max(1, Math.min(7, level)) - 1];
 const castleZone = level => castleR(level) + 45;
+const CASTLE_GAP = 2 * 107 + 60; // castles keep this far apart, so even fully grown ones never touch
 const LV = [0, 80, 220, 450, 800, 1300];
 const levelFor = stored => { let l = 1; for (let i = 0; i < LV.length; i++) if (stored >= LV[i]) l = i + 1; return l; };
 
@@ -181,6 +182,8 @@ function deform(x, z, r, f, kind) {
   if (W.onDeform) W.onDeform(x, z, r, kind || 'h');
 }
 const scorchAt = (x, z, r, a) => deform(x, z, r, (i, j, t) => setS(i, j, Math.min(120, getS(i, j) + a * 120 * (1 - t))), 'sc');
+// a fireball chips the ground: a shallow dent, never deeper than 4 m below the original land
+function crater(x, z, r = 9, depth = 1.1) { deform(x, z, r, (i, j, t) => { const old = vH(i, j), floor = vbase(i, j) - 4; if (old <= floor) return; setV(i, j, Math.max(floor, old - depth * (1 - t * t))); }, 'cr'); }
 function flatten(x, z, y, R) { const e = R / (R + 10); deform(x, z, R + 10, (i, j, t) => { const w = t < e ? 1 : 1 - (t - e) / (1 - e); setV(i, j, lerp(vH(i, j), y, clamp(w, 0, 1))); if (getS(i, j)) setS(i, j, 0); }); }
 
 /* ---------- state encoding: only the edits ---------- */
@@ -228,7 +231,7 @@ function roadSegsIn(x0, z0, x1, z1) {
 const oasesIn = (x0, z0, x1, z1, pad = 0) => OASES.filter(o => o[0] >= x0 - pad && o[0] < x1 + pad && o[1] >= z0 - pad && o[1] < z1 + pad);
 
 Object.assign(W, { clamp, lerp, smooth, mulberry, noise, fbm, G, CELL, HALF, VN, TILE, NT, TS, TV, LV, castleR, castleZone, levelFor, CASTLE_MAX, RINGS, LEVEL_COST,
-  MOUNTAINS, CANYONS, OASES, ROADS, WORLD_VER, genWorld, baseH, heightAt, groundAt, vH, deform, scorchAt, flatten, encode, decode,
+  MOUNTAINS, CANYONS, OASES, ROADS, WORLD_VER, genWorld, baseH, heightAt, groundAt, vH, deform, scorchAt, flatten, crater, CASTLE_GAP, encode, decode,
   manaStep, manaR, tileNew, stepTile, tileSync, getTile, dropTile, TC, DELTA, roadSegsIn, oasesIn, setTileCap: n => { tileCap = n; } });
 if (typeof module !== 'undefined' && module.exports) module.exports = W; else root.World = W;
 })(typeof self !== 'undefined' ? self : this);
