@@ -400,16 +400,12 @@ void main(){vec4 wp=matrix_model*vec4(aPosition,1.0);vPos=wp.xyz;vN=normalize(ma
 const SKIN_FS=`uniform sampler2D uTex;uniform vec3 uO1;uniform vec3 uC1;uniform vec3 uO2;uniform vec3 uC2;varying vec3 vPos;varying vec3 vN;varying vec2 vUv;
 vec3 orb(vec3 n,vec3 p,vec3 c,vec3 V){vec3 d=p-vPos;float l=length(d);d/=l;float w=max((dot(n,d)+0.4)/1.4,0.0);float att=1.0/(1.0+l*l*360.0);return c*(w*att*3.0+pow(1.0-max(dot(n,V),0.0),2.5)*att*1.5);}
 void main(){vec3 n=normalize(vN);vec3 V=normalize(uCam-vPos);vec3 L=normalize(uSunDir);
- vec3 alb=texture2D(uTex,vUv*2.0).rgb*mix(0.92,1.04,texture2D(uTex,vUv*7.3).g);
- float nl=dot(n,L);float wrap=max((nl+0.45)/1.45,0.0);
- // subsurface: light bleeding red through the skin at the shadow edge and through thin parts
- float sss=exp(-abs(nl)*3.0)*0.5;float thru=pow(max(dot(-V,L),0.0),3.0)*0.35;
- vec3 amb=mix(uGround,uSky,n.y*0.5+0.5);
- vec3 col=alb*(uSunCol*wrap*vec3(1.0,0.97,0.94)+uSunCol*vec3(1.0,0.32,0.2)*(sss+thru)+amb*vec3(1.0,0.93,0.9));
+ vec3 alb=texture2D(uTex,vUv*2.0).rgb;
+ float wrap=max((dot(n,L)+0.35)/1.35,0.0);float sss=max(0.0,1.0-abs(dot(n,L)))*0.25;
+ vec3 col=alb*(uSunCol*wrap+uSunCol*vec3(1.0,0.35,0.25)*sss+mix(uGround,uSky,n.y*0.5+0.5));
  col+=alb*orb(n,uO1,uC1,V)+alb*orb(n,uO2,uC2,V);
- vec3 Hh=normalize(L+V);float fres=0.028+0.972*pow(1.0-max(dot(n,V),0.0),5.0);
- col+=uSunCol*(pow(max(dot(n,Hh),0.0),48.0)*0.12+pow(max(dot(n,Hh),0.0),10.0)*0.04)*fres*6.0;
- float rim=pow(1.0-max(dot(n,V),0.0),3.0);col+=mix(uC1,uC2,0.5)*rim*0.18+uSky*rim*0.12;
+ vec3 Hh=normalize(L+V);col+=uSunCol*pow(max(dot(n,Hh),0.0),24.0)*0.06;
+ float rim=pow(1.0-max(dot(n,V),0.0),3.0);col+=mix(uC1,uC2,0.5)*rim*0.15;
  gl_FragColor=vec4(outGamma(col),1.0);}`;
 
 /* ============ sprites ============ */
@@ -571,8 +567,7 @@ function updFringe(){if(!frMat)return;for(const t of TASSELS){carpetPoint(t.s,1,
 /* ============ 3D hands holding two energy orbs ============ */
 function arcTex(c){const[cn,x]=cv(128,128);x.lineCap='round';for(let v=0;v<3;v++){let px=64,py=64;const an=rnd()*TAU;x.beginPath();x.moveTo(px,py);for(let k=0;k<9;k++){const r=6+k*6.5;px=64+Math.cos(an+(rnd()-.5)*.8)*r;py=64+Math.sin(an+(rnd()-.5)*.8)*r;x.lineTo(px,py)}
  x.strokeStyle=c;x.globalAlpha=.5;x.lineWidth=5;x.stroke();x.globalAlpha=1;x.strokeStyle='#fff';x.lineWidth=1.6;x.stroke()}return cn}
-function skinTex(){const T=(i,j,f)=>noise(i*f,j*f);return pixels(256,256,(i,j)=>{const mott=T(i,j,.025)*.6+T(i+40,j,.07)*.3,blush=clamp(T(i+9,j+3,.012)+.2,0,1),pore=rnd()<.05?-.06*rnd():0,crease=Math.pow(Math.abs(Math.sin(j*.21+T(i,j,.05)*3)),30)*-.07+Math.pow(Math.abs(Math.sin((i+j*.3)*.13+T(i,j,.04)*2)),40)*-.05;
- const v=1+mott*.07+pore+crease+(rnd()-.5)*.03;return[clamp((188+blush*14)*v,0,255),clamp((140-blush*5)*v,0,255),clamp((108-blush*6)*v,0,255)]})[0]}
+function skinTex(){return pixels(256,256,(i,j)=>{const n=noise(i*.03,j*.03)*.5+noise(i*.12+5,j*.12)*.25;const p=rnd()<.02?-14:0;const v=1+n*.1;return[clamp(178*v+p+(rnd()-.5)*10,0,255),clamp(122*v+p+(rnd()-.5)*10,0,255),clamp(86*v+p+(rnd()-.5)*10,0,255)]})[0]}
 function sleeveTex(c){const[cn,x]=cv(256,256);x.fillStyle=c;x.fillRect(0,0,256,256);x.fillStyle='rgba(0,0,0,.18)';for(let i=0;i<256;i+=6)x.fillRect(i,0,2,256);
  x.fillStyle='#e8b23a';x.fillRect(0,0,256,34);x.fillStyle='#8f1022';x.fillRect(0,10,256,14);x.fillStyle='#e8b23a';for(let i=0;i<256;i+=16){x.beginPath();x.moveTo(i,17);x.lineTo(i+8,11);x.lineTo(i+16,17);x.lineTo(i+8,23);x.fill()}
  x.strokeStyle='rgba(232,178,58,.6)';x.lineWidth=2;for(let k=0;k<6;k++){const y=70+k*32;x.beginPath();for(let i=0;i<=256;i+=8)x.lineTo(i,y+Math.sin(i/256*TAU*4+k)*6);x.stroke()}
@@ -589,12 +584,9 @@ function makeHand(S,hue){ // S: -1 left hand (fire), +1 right hand (mana)
  add(hand,'sphere',skinMat,[0,-.02,.38],[.82,.32,.55]);
  add(hand,'sphere',skinMat,[S*.36,.06,.22],[.42,.34,.62],[0,S*-20,0]);
  add(hand,'sphere',skinMat,[-S*.36,.03,.18],[.34,.28,.6]);
- hand.setLocalScale(1.3,1.3,1.3);
- // the forearm reaches in from the edge of the screen: wrist, forearm, golden cuff and a long sleeve
- const arm=new pc.Entity();root.addChild(arm);arm.setLocalPosition(0,-.1,1.1);arm.setLocalEulerAngles(12,0,0);
- add(arm,'capsule',skinMat,[0,0,.55],[.62,.85,.5],[90,0,0]);add(arm,'sphere',skinMat,[S*.12,.06,.3],[.5,.3,.45]);
- add(arm,'capsule',skinMat,[0,-.02,2.5],[.72,1.9,.62],[90,0,0]);add(arm,'sphere',skinMat,[-S*.08,.05,2.1],[.66,.55,1.6]);
- add(arm,'cylinder',goldMat,[0,-.02,3.9],[.96,.16,.86],[90,0,0]);add(arm,'cylinder',sleeveM,[0,-.02,6.4],[1.08,2.5,.98],[90,0,0]);
+ add(hand,'capsule',skinMat,[0,-.05,.95],[.58,.62,.46],[90,0,0]);
+ add(hand,'cylinder',sleeveM,[0,-.08,1.62],[.95,1.0,.85],[90,0,0]);
+ add(hand,'cylinder',goldMat,[0,-.08,1.14],[.98,.08,.88],[90,0,0]);
  const nailM=MATS.nail||(MATS.nail=(()=>{const m=new pc.StandardMaterial();m.diffuse=new pc.Color(.93,.76,.7);m.gloss=.75;m.specular=new pc.Color(.35,.32,.3);m.update();return m})());
  const fingers=[];[[.33,-.5,[.42,.26,.2]],[.11,-.54,[.47,.3,.22]],[-.11,-.52,[.44,.28,.2]],[-.31,-.45,[.34,.21,.17]]].forEach(([fx,fz,Ls],n)=>{
   const base=new pc.Entity();base.setLocalPosition(S*fx,.05,fz);base.setLocalEulerAngles(0,S*fx*-14,0);hand.addChild(base);add(base,'sphere',skinMat,[0,0,0],[.25,.23,.25]);let parent=base;const segs=[];
@@ -625,7 +617,7 @@ function updHands(dt){const t=FLOW.t,cp=cam.getPosition();if(skinMat&&HANDS.leng
  h.root.setLocalEulerAngles(18+Math.sin(t*1.5+S)*2-h.kick*20,S*38+Math.sin(t*.9)*2,S*45+Math.sin(t*1.2+S)*3+FLOW.twist*6);
  h.fingers.forEach((fg,n)=>fg.segs.forEach((sg,q)=>{const curl=[26,32,24][q]+Math.sin(t*2.3+n*.8+S*1.7+q*.4)*7-h.kick*30;sg.j.setLocalEulerAngles(curl,0,0)}));
  h.thumb.forEach((j,q)=>{if(q)j.setLocalEulerAngles(14+Math.sin(t*2+S)*6-h.kick*15,0,0)});
- const pulse=(1+Math.sin(t*6+S)*.06+Math.sin(t*13.7)*.03)*(.25+.75*h.charge)*.8;h.orb.setLocalScale(pulse,pulse,pulse);
+ const pulse=(1+Math.sin(t*6+S)*.06+Math.sin(t*13.7)*.03)*(.25+.75*h.charge);h.orb.setLocalScale(pulse,pulse,pulse);
  h.shell.setLocalEulerAngles(t*40*S,t*65,t*25);h.shellM.emissiveMapOffset=new pc.Vec2(t*.15*S,t*.22);h.shellM.update();
  h.halo.lookAt(cp);h.halo.rotateLocal(0,180,0);
  for(const s of h.sparks){s.a+=dt*s.sp;const x=Math.cos(s.a)*s.r,y=Math.sin(s.a*1.3+s.b)*s.r*.8,z=Math.sin(s.a)*s.r;s.e.setLocalPosition(x,y,z);const sc=.25+.18*Math.sin(t*9+s.b);s.e.setLocalScale(sc,sc,1);s.e.lookAt(cp);s.e.rotateLocal(0,180,0)}
