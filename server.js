@@ -164,19 +164,22 @@ function handle(c, m) {
       break;
     }
     case 'build': {
-      if (castleOf(p)) return send(c, { t: 'err', m: 'У вас уже есть замок' });
       const x = num(m.x, W.HALF - 20), z = num(m.z, W.HALF - 20);
       if (W.heightAt(x, z) < 1.5) return send(c, { t: 'err', m: 'Нельзя строить над водой' });
-      for (const k of Object.values(S.castles)) if (Math.hypot(k.x - x, k.z - z) < W.castleR(k.level) + 60) return send(c, { t: 'err', m: 'Слишком близко к другому замку' });
+      for (const k of Object.values(S.castles)) if (k.owner !== p.id && Math.hypot(k.x - x, k.z - z) < W.castleR(k.level) + 60) return send(c, { t: 'err', m: 'Слишком близко к чужой крепости' });
+      const old = castleOf(p); if (old) { delete S.castles[old.id]; broadcast({ t: 'cr', id: old.id, moved: 1 }); }
       const k = { id: newId('c'), owner: p.id, name: p.name, color: p.color, x: +x.toFixed(1), z: +z.toFixed(1), y: +Math.max(W.heightAt(x, z), 1.5).toFixed(2), level: 1, stored: 0, hp: 160 };
       W.flatten(k.x, k.z, k.y, W.castleR(1) + 6); S.castles[k.id] = k; dirty = true;
       broadcast(castleMsg(k)); break;
+    }
+    case 'upgrade': {
+      const k = S.castles[m.id]; if (!k || k.owner !== p.id || k.level >= W.CASTLE_MAX) return;
+      k.level++; k.hp = Math.min(160 * k.level, k.hp + 160); W.flatten(k.x, k.z, k.y, W.castleR(k.level) + 6); dirty = true; broadcast(castleMsg(k)); break;
     }
     case 'possess': { const b = S.mana[m.id]; if (b && b.o !== p.id) { b.o = p.id; dirty = true; broadcast({ t: 'mo', id: b.id, o: p.id }); } break; }
     case 'collect': {
       const b = S.mana[m.id], k = castleOf(p); if (!b || !k || b.o !== p.id) return;
       delete S.mana[b.id]; k.stored = +(k.stored + b.v).toFixed(1);
-      const l = W.levelFor(k.stored); if (l > k.level) { k.level = l; k.hp = Math.min(160 * l, k.hp + 160); W.flatten(k.x, k.z, k.y, W.castleR(l) + 6); }
       dirty = true; broadcast({ t: 'mr', l: [b.id] }); broadcast(castleMsg(k)); break;
     }
     case 'spill': {

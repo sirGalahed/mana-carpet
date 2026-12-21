@@ -23,13 +23,15 @@ function ridge(x, y) { let s = 0, a = 1, f = 1, n = 0; for (let i = 0; i < 4; i+
 const BIOMES = [
   { id: 'desert', name: 'Пустыня', c: [0, 0], col: [.86, .73, .47], snow: 999, sand: 1, tree: 'palm', td: .12, fog: [.93, .82, .64] }
 ];
-const WORLD_VER = 3;
+const WORLD_VER = 4;
 const G = 640, CELL = 8, HALF = G * CELL / 2, VN = G + 1, NV = VN * VN;
 const H = new Float32Array(NV), BC = new Float32Array(NV * 3), SNOW = new Float32Array(NV), SAND = new Float32Array(NV),
   SCORCH = new Float32Array(NV), FROST = new Float32Array(NV), BIO = new Uint8Array(NV);
 /* castle levels: mana stored needed for level 1..6 */
 const LV = [0, 80, 220, 450, 800, 1300];
-const castleR = level => 9 + level * 5;
+/* fortress footprint by level: keep, ring 1 towers, ring 1 walls, ring 2 towers, ring 2 walls, ring 3 towers, ring 3 walls */
+const CASTLE_MAX = 7, RINGS = [14, 24, 34];
+const castleR = level => [9, 17, 17, 27, 27, 37, 37][Math.max(1, Math.min(7, level)) - 1];
 const levelFor = stored => { let l = 1; for (let i = 0; i < LV.length; i++) if (stored >= LV[i]) l = i + 1; return l; };
 
 function bweights() { return [1]; }
@@ -42,6 +44,21 @@ function desertH(x, z) {
   return h;
 }
 function biomeAt() { return 0; }
+/* long mountain ridges with snow caps and deep canyons with streams (polylines) */
+const MOUNTAINS = [[[-2050, -1250], [-1300, -1450], [-500, -1650], [350, -1950], [1250, -1700], [1800, -1350]], [[1300, 500], [1650, 1050], [1950, 1600], [2150, 2150]], [[-2150, 450], [-1800, 1100], [-1350, 1700], [-1000, 2200]]];
+const CANYONS = [[[-450, -320], [-900, 120], [-1400, 450], [-1900, 620], [-2350, 900]], [[380, 520], [850, 330], [1300, -180], [1750, -560], [2250, -760]], [[-160, -950], [180, -1300], [-60, -1750], [260, -2300]]];
+function segDist(x, z, pts) { let best = 1e9, bt = 0; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; let t = ((x - ax) * dx + (z - az) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; const d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < best) { best = d; bt = i + t; } } return [best, bt / (pts.length - 1)]; }
+function reliefAdd(x, z, h) {
+  const wx = x + noise(x * .003 + 5, z * .003) * 90, wz = z + noise(x * .003, z * .003 + 9) * 90;
+  for (const m of MOUNTAINS) { const [d, t] = segDist(wx, wz, m); if (d > 420) continue; const env = Math.sin(Math.min(1, Math.max(0, t)) * Math.PI) ** .35;
+    const body = Math.exp(-((d / 230) ** 2)) * env, peaks = ridge(x * .0045 + 3, z * .0045 - 7);
+    h += body * (95 + 75 * peaks) + Math.exp(-((d / 90) ** 2)) * env * 25 * peaks; }
+  for (const c of CANYONS) { const [d, t] = segDist(wx, wz, c); const end = Math.min(1, Math.min(t, 1 - t) * 12); if (d > 75 || end <= 0) continue;
+    const w = 46 + 14 * noise(x * .01, z * .01), k = d / w; if (k >= 1) continue; const floor = -1.6;
+    const wall = k < .22 ? 0 : Math.min(1, ((k - .22) / .78) ** .45 + .06 * Math.sin(k * 40));
+    h = lerp(h, lerp(floor, h, wall), end); }
+  return h;
+}
 /* oases and the caravan roads between them (deterministic, shared by server and clients) */
 const OASES = [], ROADS = [];
 {
@@ -69,7 +86,7 @@ function genWorld() {
   const B = BIOMES[0];
   for (let j = 0; j < VN; j++) for (let i = 0; i < VN; i++) {
     const x = -HALF + i * CELL, z = -HALF + j * CELL, k = j * VN + i;
-    let h = desertH(x, z);
+    let h = reliefAdd(x, z, desertH(x, z));
     const rad = Math.hypot(x, z) + noise(x * .01, z * .01) * 40; h -= Math.max(0, rad - HALF * .86) * .32;
     const v = .9 + .2 * noise(x * .05, z * .05);
     H[k] = h; BC[k * 3] = B.col[0] * v; BC[k * 3 + 1] = B.col[1] * v; BC[k * 3 + 2] = B.col[2] * v; SNOW[k] = 999; SAND[k] = 1; BIO[k] = 0; SCORCH[k] = 0; FROST[k] = 0;
@@ -137,7 +154,7 @@ function decode(t) {
   for (let k = 0; k < NV; k++) { H[k] = h[k] / 20; SCORCH[k] = sc[k] / 120; FROST[k] = fr[k] / 255; }
 }
 
-Object.assign(W, { clamp, lerp, mulberry, noise, fbm, BIOMES, G, CELL, HALF, VN, NV, H, BC, SNOW, SAND, SCORCH, FROST, BIO, LV, castleR, levelFor,
+Object.assign(W, { clamp, lerp, mulberry, noise, fbm, BIOMES, G, CELL, HALF, VN, NV, H, BC, SNOW, SAND, SCORCH, FROST, BIO, LV, castleR, levelFor, CASTLE_MAX, RINGS, MOUNTAINS, CANYONS,
   bweights, biomeAt, genWorld, OASES, ROADS, WORLD_VER, gidx, heightAt, groundAt, deform, scorchAt, stormStrikes, strike, blizStart, blizEnd, quake, crater, VOLC_STEPS,
   volcanoStep, volcanoEnd, flatten, applySpell, encode, decode, AREA: ['storm', 'blizzard', 'quake', 'meteor', 'volcano'] });
 if (typeof module !== 'undefined' && module.exports) module.exports = W; else root.World = W;
