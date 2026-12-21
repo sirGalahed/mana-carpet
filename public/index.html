@@ -204,7 +204,7 @@ layoutCam();
 
 /* ============ image assets (painted in Gemini) ============ */
 const IMG={};function loadImg(n,src){return new Promise(r=>{const i=new Image();i.onload=()=>{IMG[n]=i;r()};i.onerror=()=>r();i.src=src})}
-const loadAssets=()=>Promise.all([['sand','assets/sand.jpg'],['sandN','assets/sand_n.png'],['wall','assets/wall.jpg'],['carpet','assets/carpet.jpg'],['spells','assets/spells.png'],['monsters','assets/monsters.png']].map(a=>loadImg(...a)));
+const loadAssets=()=>Promise.all([['sand','assets/sand.jpg'],['sandN','assets/sand_n.png'],['wall','assets/wall.jpg'],['carpet','assets/carpet.jpg'],['spells','assets/spells.png'],['monsters','assets/monsters.png'],['wizard','assets/wizard.png'],['wizardM','assets/wizard_mask.png']].map(a=>loadImg(...a)));
 function cell(img,i,cols=4,rows=2,sz=256){const cw=img.width/cols,ch=img.height/rows,[c,x]=cv(sz,sz);const col=i%cols,row=i/cols|0;const s=Math.min(cw,ch);x.drawImage(img,col*cw+(cw-s)/2,row*ch+(ch-s)/2,s,s,0,0,sz,sz);return c}
 
 /* ============ procedural textures ============ */
@@ -426,9 +426,14 @@ function faceSprites(){const c=cam.getPosition();for(const s of SPRS){const p=s.
 const PAL={blue:'#3d7bff',yellow:'#ffd21f',cyan:'#00c2c7',pink:'#ff7ab6',white:'#f4f4f4'};const NEUTRAL='#ffd84a',ROOFC='#eef6ff';
 function shade(hex,f){const c=parseInt(hex.slice(1),16);let r=c>>16,g=c>>8&255,b=c&255;if(f<0){r*=1+f;g*=1+f;b*=1+f}else{r+=(255-r)*f;g+=(255-g)*f;b+=(255-b)*f}return`rgb(${r|0},${g|0},${b|0})`}
 
+// the painted wizard: his robe and turban take the player's colour through a mask, face, gold and orbs stay as painted
+function wizardPhoto(c){const W=IMG.wizard.width,H=IMG.wizard.height;const[cn,x]=cv(W,H);x.drawImage(IMG.wizard,0,0);const d=x.getImageData(0,0,W,H);
+ const[mc,mx]=cv(W,H);mx.drawImage(IMG.wizardM,0,0);const m=mx.getImageData(0,0,W,H).data;const n=parseInt(c.slice(1),16),cr=n>>16,cg=n>>8&255,cb=n&255;const a=d.data;
+ for(let k=0;k<a.length;k+=4){const w=m[k]/255;if(!w)continue;const l=Math.min(1.2,(a[k]*.3+a[k+1]*.55+a[k+2]*.15)/255*1.25);a[k]=a[k]*(1-w)+Math.min(255,cr*l)*w;a[k+1]=a[k+1]*(1-w)+Math.min(255,cg*l)*w;a[k+2]=a[k+2]*(1-w)+Math.min(255,cb*l)*w}
+ x.putImageData(d,0,0);return cn}
 const ART={
  mana(c){const[cn,x]=cv(64,64);const g=x.createRadialGradient(32,32,2,32,32,30);g.addColorStop(0,'#fff');g.addColorStop(.25,shade(c,.4));g.addColorStop(.6,c);g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.beginPath();x.arc(32,32,30,0,7);x.fill();x.fillStyle='rgba(255,255,255,.9)';x.beginPath();x.arc(25,24,5,0,7);x.fill();return cn},
- wizard(c){const[cn,x]=cv(128,192);const P=(col,px,py,w=1,h=1)=>{x.fillStyle=col;x.fillRect(px*4,py*4,w*4,h*4)};
+ wizard(c){if(IMG.wizard&&IMG.wizardM)return wizardPhoto(c);const[cn,x]=cv(128,192);const P=(col,px,py,w=1,h=1)=>{x.fillStyle=col;x.fillRect(px*4,py*4,w*4,h*4)};
   const O='#1c1410',C1=c,C2=shade(c,-.28),C3=shade(c,.25),SK='#b8794a',SK2='#93582f',G='#f3c34b';
   // turban in his colour with a jewel and a feather
   P(O,9,3,14,1);P(O,8,4,1,8);P(O,23,4,1,8);P(C3,9,4,14,3);P(C1,9,7,14,3);P(C2,9,10,14,2);P(C2,12,5,8,1);P(C2,10,8,12,1);P(G,15,6,2,2);P('#e33',15,6,1,1);P('#fff',17,1,1,4);P('#ddd',18,0,1,3);
@@ -885,7 +890,7 @@ function updTrail(dt){for(let i=VTRAIL.length-1;i>=0;i--){const q=VTRAIL[i];q.t+
   const mi=q.s.e.render.meshInstances[0];mi.setParameter('material_opacity',(1-k)*(1-k)*.55)}}
 function updRemotes(dt){for(const r of REMOTE.values()){const ox=r.p.x,oy=r.p.y,oz=r.p.z;r.p.lerp(r.p,r.tp,Math.min(1,dt*8));const spd=Math.hypot(r.p.x-ox,r.p.z-oz)/Math.max(dt,1e-3);
   if(!r.rc)r.rc=remoteCarpet();const alive=r.hp>0;r.rc.e.enabled=alive;r.yaw=lerp(r.yaw??r.ty??0,r.ty??0,Math.min(1,dt*5));
-  if(alive){r.s.at(r.p.x,r.p.y+3.6,r.p.z);r.rc.e.setLocalPosition(r.p.x,r.p.y-.4,r.p.z);r.rc.e.setLocalEulerAngles(0,r.yaw,0);if(Math.abs(r.p.x-ME.pos.x)<700&&Math.abs(r.p.z-ME.pos.z)<700)waveCarpet(r.rc,FLOW.t,spd);
+  if(alive){r.s.at(r.p.x,r.p.y+r.s.h/2-.7,r.p.z);r.rc.e.setLocalPosition(r.p.x,r.p.y-.4,r.p.z);r.rc.e.setLocalEulerAngles(0,r.yaw,0);if(Math.abs(r.p.x-ME.pos.x)<700&&Math.abs(r.p.z-ME.pos.z)<700)waveCarpet(r.rc,FLOW.t,spd);
    r.tt=(r.tt||0)-dt;if(r.tt<=0&&spd>1.5){r.tt=.09;trailPuff(r.p.x-Math.sin(r.yaw/R2D)*-3.5,r.p.y,r.p.z-Math.cos(r.yaw/R2D)*-3.5)}}
   if(r.bs){r.bp.lerp(r.bp,r.btp,Math.min(1,dt*6));r.bs.at(r.bp.x,r.bp.y,r.bp.z)}}
  // my own carpet leaves a trail too (seen when you look back)
@@ -1215,7 +1220,7 @@ function netCastle(c,snap){const own=ensureOwner(c.owner,c.name,c.color);let k=C
   if(own.id==='me'&&!snap){msg('Крепость заложена! Воздушный шар понесёт ману домой','#f3c34b');NET.pendingBuild=0}if(own.id==='me')refreshBar();return}
  k.stored=+c.stored||0;const l=clamp(c.level|0,1,7);if(l>k.level){k.setLevel(l);if(own.id==='me')msg(`Крепость выросла до уровня ${l} из ${W.CASTLE_MAX}`,'#f3c34b')}else if(l<k.level){k.setLevel(l);fx('boom',k.x,k.y+20,k.z,k.R,1);if(own.id==='me')msg(`Вашу крепость разбивают! Уровень ${l}`,'#ff6a6a')}k.hp=+c.hp}
 function upsertRemote(id,n,c,p,st){if(!id||id===NET.pid)return;const o=ensureOwner(id,n,c);let r=REMOTE.get(id);
- if(!r){const v=Array.isArray(p)?p:[0,-500,0];r={id,o,p:new pc.Vec3(v[0],v[1],v[2]),tp:new pc.Vec3(v[0],v[1],v[2]),s:new Spr(M.wiz(o.color),5.6,8.4,FAR),hp:1,bs:null,bp:new pc.Vec3(),btp:new pc.Vec3()};REMOTE.set(id,r);updOnline()}
+ if(!r){const v=Array.isArray(p)?p:[0,-500,0];r={id,o,p:new pc.Vec3(v[0],v[1],v[2]),tp:new pc.Vec3(v[0],v[1],v[2]),s:new Spr(M.wiz(o.color),5.6,IMG.wizard?5.6*IMG.wizard.height/IMG.wizard.width:8.4,FAR),hp:1,bs:null,bp:new pc.Vec3(),btp:new pc.Vec3()};REMOTE.set(id,r);updOnline()}
  if(Array.isArray(p))r.tp.set(+p[0]||0,+p[1]||0,+p[2]||0);
  if(st&&st.y!=null)r.ty=+st.y||0;
  if(st){r.hp=+st.hp||0;r.s.hidden=!(r.hp>0);r.s.e.enabled=r.hp>0;
