@@ -23,5 +23,5 @@ test('a player joins, builds a castle, and the world survives a save', () => {
 
 test('the site has its page and the client', () => {
   const fs = require('fs');
-  for (const f of ['public/index.html', 'public/world.js', 'public/assets/wizard.png']) assert.ok(fs.existsSync(f), f);
+  for (const f of ['public/index.html', 'public/world.js', 'public/assets/wizard.png', 'public/lib/playcanvas-2.24.3.min.js']) assert.ok(fs.existsSync(f), f);
 });
