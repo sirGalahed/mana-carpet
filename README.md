@@ -1,5 +1,18 @@
 # Mana Carpet
 
+Play: **https://mana-carpet.galahed.workers.dev** (Cloudflare Workers).
+The old address https://mana-carpet.onrender.com still runs the Node version with its own separate world.
+
+## How it runs on Cloudflare
+- `public/` is served as static assets.
+- `src/worker.js` routes `/ws` and `/api/status` to one Durable Object, `World`, which holds every player's WebSocket, runs the world tick once a second and keeps the world gzipped in its own storage.
+- `src/game.js` holds the world's rules; the Node server (`server.js`, for Render or local play) uses the same module.
+- Every push to `main` is tested (`npm test`) and deployed by Cloudflare Workers Builds.
+
+Local: `npm run dev` (Cloudflare runtime) or `npm start` (Node).
+
+# Mana Carpet
+
 Многопользовательская игра на PlayCanvas по мотивам Magic Carpet (1994): общий сохраняемый мир с биомами, замками, маной, боссами и заклинаниями, которые меняют рельеф и погоду.
 
 ## Запуск локально
